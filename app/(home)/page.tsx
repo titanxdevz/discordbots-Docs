@@ -16,9 +16,9 @@ export default function HomePage() {
             Build on DiscordBots.in
           </h1>
           <p className="mx-auto mt-5 max-w-2xl text-pretty text-base text-fd-muted-foreground sm:text-lg">
-            Publish live bot and server stats, sync slash commands, verify
-            votes, and receive signed vote webhooks. One HTTPS API, three
-            official SDKs, and a heartbeat monitor.
+            Publish live bot and server stats, sync slash commands, verify votes,
+            and receive signed vote webhooks. One HTTPS API, three official SDKs,
+            and a heartbeat monitor.
           </p>
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
             <Link
@@ -80,7 +80,7 @@ export default function HomePage() {
             and server APIs, the bot-monitor heartbeat, vote webhooks, and the
             published SDKs. Every field is taken from the published docs, live
             endpoint probes, or the official SDK source. Items that could not be
-            verified are called out inline and tracked in the project's
+            verified are called out inline and tracked in the project&apos;s
             UNVERIFIED.md.
           </Callout>
         </div>

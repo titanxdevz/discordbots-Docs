@@ -360,6 +360,8 @@ const body = (await response.json()) as PublicBotList;
 for (const bot of body.data) {
   console.log(bot.name, bot.clientId, bot.votesCount);
 }
+
+export {};
 ```
 
 See [public bots](/docs/api-reference/public/bots) for the live field set.
@@ -405,3 +407,4 @@ try {
 | Auto-post default | 60 seconds |
 | Auto-post minimum | 60 seconds |
 | Vote ID validation | 17–20 digits |
+
