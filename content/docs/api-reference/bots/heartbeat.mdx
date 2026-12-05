@@ -1,0 +1,87 @@
+﻿---
+title: Send bot heartbeat
+description: Report bot uptime to the DiscordBots.in monitor service.
+---
+
+`POST https://bot-monitor.discordbots.in/api/v1/heartbeat` records that a bot is
+online. It uses the same bot API key as the developer bot API.
+
+## Endpoint
+
+```http
+POST https://bot-monitor.discordbots.in/api/v1/heartbeat
+```
+
+This endpoint is on the **bot monitor host**, not on `api.discordbots.in`.
+
+## Authentication
+
+Send the bot key in any one of these locations:
+
+```http
+X-API-Key: bot_sec_your_key_here
+```
+
+```http
+Authorization: Bearer bot_sec_your_key_here
+```
+
+```json
+{ "apiKey": "bot_sec_your_key_here" }
+```
+
+The JSON body form requires `Content-Type: application/json`.
+
+## Expected cadence
+
+- Send a heartbeat every 1 minute.
+- Two consecutive misses mark the bot offline.
+- Per-key limit: 3 requests/minute.
+- Per-IP limit: 100 requests/minute.
+
+## Response
+
+```json title="200 OK"
+{
+  "discordbotId": "123456789012345678",
+  "status": "online"
+}
+```
+
+## Errors
+
+Missing key:
+
+```json title="401 Unauthorized"
+{ "error": "apiKey is required" }
+```
+
+Invalid key:
+
+```json title="401 Unauthorized"
+{ "error": "invalid apiKey" }
+```
+
+Rate limited:
+
+```http
+HTTP/1.1 429 Too Many Requests
+```
+
+Wrong method:
+
+```http
+HTTP/1.1 405 Method Not Allowed
+Allow: POST
+```
+
+The heartbeat error envelope is not the same as the developer API's
+`{ success, error, message }` envelope.
+
+## Notes
+
+- Live CORS headers allow `*` on this endpoint, but a bot key must still never
+  be shipped to a browser.
+- If you need a public status indicator in a web app, proxy the heartbeat
+  through your backend.
+- The JavaScript, Python, and Go SDKs provide recurring heartbeat helpers.

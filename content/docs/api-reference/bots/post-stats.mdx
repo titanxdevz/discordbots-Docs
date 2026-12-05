@@ -1,0 +1,78 @@
+﻿---
+title: Post bot stats
+description: Update a bot's server and shard counts.
+---
+
+`POST /api/v1/bots/stats` updates the live server and shard counts displayed on
+the bot listing.
+
+## Endpoints
+
+```http
+POST https://api.discordbots.in/api/v1/bots/stats
+POST https://api.discordbots.in/api/v1/bots/:idOrClientId/stats
+```
+
+Aliases:
+
+- `POST /api/v1/bots/servers`
+- `POST /api/v1/bots/:idOrClientId/servers`
+- `POST /api/bots/...` (unversioned alias)
+
+## Authentication
+
+- `Authorization: Bearer <bot_api_key>`
+- or `x-api-key: <bot_api_key>`
+
+## Request body
+
+```json title="Request body"
+{
+  "serverCount": 1520,
+  "shardCount": 2
+}
+```
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `serverCount` | integer | Yes | Must be `>= 0`. Aliases `server_count` and `servers` are documented. |
+| `shardCount` | integer | No | Must be `>= 0` when present. Aliases `shard_count` and `shards` are documented. |
+
+<Callout type="warn" title="Array shards form is not confirmed">
+The older Markdown reference shows `"shards": [460, 462, 459, 464]` alongside
+`shardCount`. The rendered docs describe `shards` as an alias for the numeric
+count. This page documents the confirmed numeric count shape.
+</Callout>
+
+## Response
+
+```json title="200 OK"
+{
+  "success": true,
+  "data": {
+    "botId": "bot_99182a",
+    "clientId": "932627636079976489",
+    "name": "CustomMusic",
+    "serverCount": 1520,
+    "shardCount": 2,
+    "updatedAt": "2026-11-15T12:05:00.000Z"
+  },
+  "message": "Bot server count updated successfully."
+}
+```
+
+## Errors
+
+| Status | When |
+| --- | --- |
+| `400 BAD_REQUEST` | Missing or invalid count. |
+| `401 UNAUTHORIZED` | Missing or invalid bot key. |
+| `403 FORBIDDEN` | The key belongs to a different listing. |
+| `429 TOO_MANY_REQUESTS` | Rate limit exceeded. |
+
+## Notes
+
+- Rate limit is 30 requests/minute per key in the rendered docs and Go SDK. The
+  older Markdown reference states 60/minute for this endpoint; prefer 30.
+- Posting the same values repeatedly is safe but wastes rate limit. The official
+  SDK auto-posters only post when counts change.

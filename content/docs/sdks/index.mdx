@@ -1,0 +1,178 @@
+---
+title: Official SDKs
+description: TypeScript, Python, and Go clients for the DiscordBots.in API and vote webhooks.
+---
+
+DiscordBots.in publishes three official clients. They cover the same
+authenticated bot workflow, but they do not have identical feature sets.
+
+| Language | Package | Minimum runtime | Source read for this documentation |
+| --- | --- | --- | --- |
+| TypeScript / JavaScript | `@discordbots/sdk@1.0.8` | Node.js 18 | Published npm tarball |
+| Python | `discordbots-sdk==1.0.8` | Python 3.9 | Published PyPI wheel |
+| Go | `github.com/discordbots-in/golang-sdk` | Go 1.22 | Repository `main` branch |
+
+<Callout type="warn" title="Version scope">
+The JavaScript and Python behavior documented here is taken from the published
+1.0.8 packages. The Go behavior is taken from the repository's `main` branch on
+2026-12-05; a tagged module version was not independently verified.
+</Callout>
+
+## Feature matrix
+
+| Feature | JavaScript | Python | Go |
+| --- | --- | --- | --- |
+| Bot profile | Yes | Yes | Yes |
+| Sync bot commands | Yes | Yes | Yes |
+| Check bot vote | Yes | Yes | Yes |
+| Post bot stats | Yes | Yes | Yes |
+| Bot heartbeat | Yes | Yes | Yes |
+| Auto-post stats | Yes | Yes | Yes |
+| `discord.js` integration | Yes | — | — |
+| `discord.py` integration | — | Yes | — |
+| Server profile | — | — | Yes |
+| Post server stats | — | — | Yes |
+| Check server vote | — | — | Yes |
+| Public directory client | Yes, currently broken | — | — |
+| Webhook verifier | Yes | Yes | Yes |
+
+The JavaScript and Python clients do not expose the server API. Use raw HTTP for
+`https://api.discordbots.in/api/v1/servers` with those languages, or use the Go
+client.
+
+## Common defaults
+
+All three clients default to:
+
+| Setting | Value |
+| --- | --- |
+| API base | `https://api.discordbots.in` |
+| Monitor base | `https://bot-monitor.discordbots.in` |
+| Authenticated bot path | `/api/v1/bots` |
+| Authenticated server path | `/api/v1/servers` |
+| Authorization header | `Authorization: Bearer <key>` |
+
+Each client also supports `x-api-key`:
+
+- JavaScript: `authHeader: 'x-api-key'`
+- Python: `auth_header="x-api-key"`
+- Go: `UseAPIKeyHeader: true`
+
+## Install
+
+<Tabs items={['JavaScript', 'Python', 'Go']}>
+  <Tab value="JavaScript">
+    ```bash
+    npm install @discordbots/sdk
+    ```
+  </Tab>
+  <Tab value="Python">
+    ```bash
+    pip install discordbots-sdk
+    ```
+  </Tab>
+  <Tab value="Go">
+    ```bash
+    go get github.com/discordbots-in/golang-sdk
+    ```
+  </Tab>
+</Tabs>
+
+## Minimal bot example
+
+<Tabs items={['JavaScript', 'Python', 'Go']}>
+  <Tab value="JavaScript">
+    ```ts title="bot.ts"
+    import { DiscordBots } from '@discordbots/sdk';
+
+    const sdk = new DiscordBots({
+      apiKey: process.env.DISCORDBOTS_API_KEY!,
+    });
+
+    const profile = await sdk.getBot();
+    console.log(profile.bot.name, profile.votes.total);
+    ```
+  </Tab>
+  <Tab value="Python">
+    ```python title="bot.py"
+    import os
+
+    from discordbots import DiscordBots
+
+    sdk = DiscordBots(api_key=os.environ["DISCORDBOTS_API_KEY"])
+    profile = sdk.get_bot()
+    print(profile.bot.name, profile.votes.total)
+    sdk.close()
+    ```
+  </Tab>
+  <Tab value="Go">
+    ```go title="main.go"
+    package main
+
+    import (
+    	"context"
+    	"log"
+    	"os"
+
+    	"github.com/discordbots-in/golang-sdk"
+    )
+
+    func main() {
+    	client, err := discordbots.NewBotClient(discordbots.Config{
+    		APIKey: os.Getenv("DISCORDBOTS_BOT_API_KEY"),
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	profile, err := client.Profile(context.Background())
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	log.Printf("%s has %d votes", profile.Bot.Name, profile.Votes.Total)
+    }
+    ```
+  </Tab>
+</Tabs>
+
+## Environment variable names
+
+The published SDK examples use:
+
+| Variable | Used by |
+| --- | --- |
+| `DISCORDBOTS_API_KEY` | JavaScript and Python examples |
+| `DISCORDBOTS_BOT_API_KEY` | Go examples |
+| `DISCORDBOTS_WEBHOOK_SECRET` | All webhook examples |
+
+These names are SDK conventions, not API parameters. Choose one naming scheme
+for your deployment.
+
+## Which client should I use?
+
+- Use **JavaScript** for a Node.js bot, especially with `discord.js`.
+- Use **Python** for a synchronous or `asyncio` bot, especially with
+  `discord.py`.
+- Use **Go** when you need bot and server listing clients in one process.
+- Use **raw HTTP** when you need a server endpoint from JavaScript or Python,
+  or when you need a public-directory call and do not want to work around the
+  JavaScript public client.
+
+<Cards>
+  <Card
+    title="JavaScript SDK"
+    description="Bot API, discord.js integration, webhooks, and the public directory client."
+    href="/docs/sdks/javascript"
+  />
+  <Card
+    title="Python SDK"
+    description="Sync and async bot clients, discord.py integration, and webhook frameworks."
+    href="/docs/sdks/python"
+  />
+  <Card
+    title="Go SDK"
+    description="Bot and server clients, heartbeat, auto-posting, and webhook verification."
+    href="/docs/sdks/go"
+  />
+</Cards>

@@ -1,0 +1,71 @@
+﻿---
+title: Post server stats
+description: Update a server's member and online counts.
+---
+
+`POST /api/v1/servers/stats` updates the live member and online counts for a
+server listing.
+
+## Endpoints
+
+```http
+POST https://api.discordbots.in/api/v1/servers/stats
+POST https://api.discordbots.in/api/v1/servers/:idOrGuildId/stats
+```
+
+Aliases:
+
+- `POST /api/v1/servers/members`
+- `PUT /api/v1/servers/stats`
+- `POST|PUT /api/servers/...` (unversioned alias)
+
+## Authentication
+
+- `Authorization: Bearer <srv_sec_...>`
+- or `x-api-key: <srv_sec_...>`
+
+## Request body
+
+```json title="Request body"
+{
+  "memberCount": 4250,
+  "onlineCount": 1200
+}
+```
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `memberCount` | integer | Yes | Must be `>= 0`. Aliases `member_count` and `members` are documented. |
+| `onlineCount` | integer | No | Must be `>= 0` when present. Aliases `online_count` and `online` are documented. |
+
+## Response
+
+```json title="200 OK"
+{
+  "success": true,
+  "data": {
+    "serverId": "srv_88291a",
+    "guildId": "123456789012345678",
+    "name": "Developers Hub",
+    "memberCount": 4250,
+    "onlineCount": 1200,
+    "updatedAt": "2026-11-15T12:05:00.000Z"
+  },
+  "message": "Server stats updated successfully."
+}
+```
+
+## Errors
+
+| Status | When |
+| --- | --- |
+| `400 BAD_REQUEST` | Missing or invalid count. |
+| `401 UNAUTHORIZED` | Missing or invalid server key. |
+| `403 FORBIDDEN` | The key belongs to a different listing. |
+| `429 TOO_MANY_REQUESTS` | Rate limit exceeded. |
+
+## Notes
+
+- Rate limit is 30 requests/minute per key.
+- The Go SDK accepts a pointer for `OnlineCount` so an explicit `0` can be sent.
+  Omit the field when you do not track online members.

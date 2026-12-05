@@ -1,0 +1,189 @@
+﻿---
+title: Webhook receiver
+description: A production-shaped vote webhook receiver with verification, idempotency, and async processing.
+---
+
+This guide shows a production-shaped receiver for DiscordBots.in vote webhooks.
+The receiver verifies the request, stores a durable idempotency record, and only
+then grants a reward.
+
+## Environment
+
+```bash title=".env"
+DISCORDBOTS_WEBHOOK_SECRET=whsec_your_secret_here
+```
+
+## Next.js App Router
+
+```ts title="app/api/webhooks/discordbots/route.ts"
+import { after } from 'next/server';
+import { WebhookHandler } from '@discordbots/sdk/webhook';
+
+type VotePayload = {
+  event: 'VOTE';
+  type: 'BOT_VOTE' | 'SERVER_VOTE';
+  vote: { id: string; weight: number; cooldownExpiresAt: string };
+  user: { discordId: string; name: string };
+  botId?: string;
+  serverId?: string;
+  timestamp: string;
+};
+
+const webhook = new WebhookHandler({
+  secret: process.env.DISCORDBOTS_WEBHOOK_SECRET!,
+  requireTimestamp: true,
+  allowAuthorizationFallback: false,
+});
+
+async function recordDelivery(
+  deliveryId: string | undefined,
+  payload: unknown,
+): Promise<void> {
+  // Store the raw payload and delivery ID durably. Use your database here.
+  void deliveryId;
+  void payload;
+}
+
+async function claimVote(voteId: string): Promise<boolean> {
+  // Insert voteId into a unique table/constraint. Return false if it already exists.
+  void voteId;
+  return true;
+}
+
+async function grantReward(payload: VotePayload): Promise<void> {
+  // Grant currency/role/premium in the same transaction as claimVote().
+  void payload;
+}
+
+webhook.on('botVote', async (payload, context) => {
+  await recordDelivery(context.deliveryId, payload);
+
+  const firstTime = await claimVote(payload.vote.id);
+  if (!firstTime) {
+    return;
+  }
+
+  after(async () => {
+    await grantReward(payload);
+  });
+});
+
+webhook.on('serverVote', async (payload, context) => {
+  await recordDelivery(context.deliveryId, payload);
+
+  const firstTime = await claimVote(payload.vote.id);
+  if (!firstTime) {
+    return;
+  }
+
+  after(async () => {
+    await grantReward(payload);
+  });
+});
+
+webhook.on('test', async (payload) => {
+  console.log('DiscordBots.in test webhook:', payload.message);
+});
+
+export async function POST(request: Request): Promise<Response> {
+  return webhook.handleWebRequest(request);
+}
+```
+
+## Why this shape is safe
+
+- The SDK reads the raw request body and verifies the HMAC before parsing.
+- `requireTimestamp: true` rejects replayed requests outside the five-minute
+  window.
+- `allowAuthorizationFallback: false` disables the plain-secret fallback.
+- The vote reward is keyed by `vote.id`, so a repeated delivery does not grant a
+  reward twice.
+- The handler returns quickly; the reward work runs after the durable record is
+  stored.
+
+## Python FastAPI
+
+```python title="main.py"
+import os
+
+from fastapi import FastAPI
+
+from discordbots.webhooks.fastapi import mount_fastapi_webhook
+
+app = FastAPI()
+
+handler = mount_fastapi_webhook(
+    app,
+    path="/webhooks/discordbots",
+    secret=os.environ["DISCORDBOTS_WEBHOOK_SECRET"],
+    require_timestamp=True,
+    allow_authorization_fallback=False,
+)
+
+
+@handler.on("botVote")
+async def on_bot_vote(payload, context) -> None:
+    # Store context.delivery_id / payload.vote.id before granting a reward.
+    print("bot vote", payload.vote.id, payload.user.discord_id)
+
+
+@handler.on("test")
+async def on_test(payload, context) -> None:
+    print("test webhook", payload.message)
+```
+
+## Go
+
+```go title="main.go"
+package main
+
+import (
+	"context"
+	"log"
+	"net/http"
+	"os"
+
+	"github.com/discordbots-in/golang-sdk/webhook"
+)
+
+func main() {
+	verifier := webhook.Verifier{
+		Secret:           os.Getenv("DISCORDBOTS_WEBHOOK_SECRET"),
+		RequireSignature: true,
+		RequireTimestamp: true,
+	}
+
+	mux := http.NewServeMux()
+	mux.Handle("/webhooks/discordbots", verifier.Handler(
+		func(ctx context.Context, delivery webhook.Delivery) error {
+			event, err := delivery.ParseEvent()
+			if err != nil {
+				return err
+			}
+
+			if event.Event == "TEST" {
+				log.Printf("test delivery: %s", event.Message)
+				return nil
+			}
+
+			if event.Event == "VOTE" && event.Vote != nil && event.User != nil {
+				// Persist delivery.DeliveryID and event.Vote.ID before granting.
+				log.Printf("vote %s user %s", event.Vote.ID, event.User.DiscordID)
+			}
+			return nil
+		},
+	))
+
+	log.Fatal(http.ListenAndServe(":3000", mux))
+}
+```
+
+## Deployment checklist
+
+- The endpoint is HTTPS.
+- The secret is only in server-side config.
+- The raw body is verified before parsing.
+- The timestamp window is enforced.
+- The reward path is idempotent.
+- A test delivery returns `200`.
+- A duplicate delivery does not duplicate the reward.

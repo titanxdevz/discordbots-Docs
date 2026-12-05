@@ -1,0 +1,199 @@
+---
+title: Webhook events
+description: Raw event names, vote and test payloads, headers, and idempotency keys.
+---
+
+DiscordBots.in sends a JSON object with an `event` field. A vote delivery also
+has a `type` field that distinguishes a bot vote from a server vote.
+
+## Bot vote
+
+```json title="BOT_VOTE payload"
+{
+  "event": "VOTE",
+  "type": "BOT_VOTE",
+  "botId": "bot_99182a",
+  "bot": {
+    "id": "bot_99182a",
+    "clientId": "932627636079976489",
+    "name": "CustomMusic",
+    "votesCount": 350,
+    "weeklyVotes": 42,
+    "monthlyVotes": 150
+  },
+  "user": {
+    "id": "usr_voter1",
+    "discordId": "123456789012345678",
+    "name": "Alex",
+    "avatar": "https://cdn.discordapp.com/avatars/123456789012345678/example.png"
+  },
+  "vote": {
+    "id": "vote_01hxyz",
+    "weight": 2,
+    "cooldownExpiresAt": "2026-11-15T21:30:00.000Z"
+  },
+  "timestamp": "2026-11-15T10:00:00.000Z"
+}
+```
+
+<TypeTable
+  type={{
+    event: {
+      type: "'VOTE'",
+      description: 'Platform event name.',
+    },
+    type: {
+      type: "'BOT_VOTE'",
+      description: 'Bot vote delivery.',
+    },
+    botId: {
+      type: 'string',
+      description: 'Internal bot listing ID.',
+    },
+    bot: {
+      type: 'object',
+      description: 'Listing snapshot with id, clientId, name, votesCount, weeklyVotes, and monthlyVotes.',
+    },
+    user: {
+      type: 'object',
+      description: 'Voter with id, discordId, name, and avatar.',
+    },
+    vote: {
+      type: 'object',
+      description: 'Vote with id, weight, and cooldownExpiresAt.',
+    },
+    timestamp: {
+      type: 'string',
+      description: 'ISO 8601 timestamp for the delivery.',
+    },
+  }}
+/>
+
+## Server vote
+
+```json title="SERVER_VOTE payload"
+{
+  "event": "VOTE",
+  "type": "SERVER_VOTE",
+  "serverId": "srv_88291a",
+  "server": {
+    "id": "srv_88291a",
+    "guildId": "123456789012345678",
+    "name": "Developers Hub",
+    "votesCount": 210,
+    "weeklyVotes": 38,
+    "monthlyVotes": 120
+  },
+  "user": {
+    "id": "usr_voter1",
+    "discordId": "123456789012345678",
+    "name": "Jordan",
+    "avatar": "https://cdn.discordapp.com/avatars/123456789012345678/example.png"
+  },
+  "vote": {
+    "id": "vote_01hxyz",
+    "weight": 2,
+    "cooldownExpiresAt": "2026-11-15T21:30:00.000Z"
+  },
+  "timestamp": "2026-11-15T10:00:00.000Z"
+}
+```
+
+The server payload replaces `botId`/`bot` with `serverId`/`server`. All other
+fields are the same.
+
+## Test delivery
+
+```json title="BOT_TEST payload"
+{
+  "event": "TEST",
+  "type": "BOT_TEST",
+  "target": {
+    "id": "bot_99182a",
+    "name": "CustomMusic",
+    "type": "BOT"
+  },
+  "message": "This is a test webhook from DiscordBots.in.",
+  "timestamp": "2026-11-15T10:00:00.000Z"
+}
+```
+
+`type` is `BOT_TEST` for a bot listing and `SERVER_TEST` for a server listing.
+`target.type` is `BOT` or `SERVER`. Test deliveries do not contain `user` or
+`vote`; ignore vote totals and never grant a reward for a test event.
+
+## Field reference
+
+### Vote
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `id` | string | Vote identifier. Use it as the idempotency key for the reward. |
+| `weight` | number | Vote weight applied to this vote. |
+| `cooldownExpiresAt` | string | End of the 12-hour cooldown window. |
+
+### User
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `id` | string | Internal DiscordBots.in user ID. |
+| `discordId` | string | Discord snowflake of the voter. |
+| `name` | string | Display name at delivery time. |
+| `avatar` | string | Avatar URL. |
+
+### Bot target
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `id` | string | Internal listing ID. |
+| `clientId` | string | Discord application/client ID. |
+| `name` | string | Listing name. |
+| `votesCount` | number | Total votes at delivery time. |
+| `weeklyVotes` | number | Weekly votes at delivery time. |
+| `monthlyVotes` | number | Monthly votes at delivery time. |
+
+### Server target
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `id` | string | Internal listing ID. |
+| `guildId` | string | Discord guild ID. |
+| `name` | string | Listing name. |
+| `votesCount` | number | Total votes at delivery time. |
+| `weeklyVotes` | number | Weekly votes at delivery time. |
+| `monthlyVotes` | number | Monthly votes at delivery time. |
+
+## Listener names
+
+The official SDKs normalize the raw `event`/`type` pair into listener names:
+
+| Listener | Receives |
+| --- | --- |
+| `vote` | Any `BOT_VOTE` or `SERVER_VOTE` payload |
+| `botVote` | `BOT_VOTE` only |
+| `serverVote` | `SERVER_VOTE` only |
+| `test` | `TEST` payloads |
+| `any` | Every supported payload |
+
+The Go verifier exposes the raw `Event` struct. Check
+`event.Event == "VOTE"` and then inspect `event.Type`.
+
+## Idempotency
+
+A delivery may be repeated. Treat `vote.id` as the vote's identity and store it
+with the reward grant in one transaction. For non-vote work, the
+`X-Webhook-Delivery` header is the per-delivery identity exposed by the Go
+verifier.
+
+<Callout type="warn" title="Retries are not documented">
+DiscordBots.in does not publish a retry schedule or timeout for webhooks. The
+examples assume a delivery can arrive more than once and never assume it will
+arrive again. Always store an idempotency record before granting value.
+</Callout>
+
+## Dashboard test deliveries
+
+Use the test action in the listing's **API Keys & Webhooks** tab to validate
+your endpoint. A test delivery is signed like a vote delivery, so it exercises
+the same signature, timestamp, and body handling. The exact dashboard control is
+not documented as a stable API.

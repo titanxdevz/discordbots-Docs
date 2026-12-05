@@ -1,0 +1,62 @@
+﻿---
+title: List public categories
+description: Read the public bot and server category list.
+---
+
+`GET https://api.discordbots.in/categories` returns public categories. No
+authentication is required.
+
+## Request
+
+```http
+GET /categories HTTP/1.1
+Host: api.discordbots.in
+Accept: application/json
+```
+
+## Response
+
+```json title="200 OK"
+{
+  "success": true,
+  "data": [
+    {
+      "id": "f85c14f1-05f4-4e72-b402-2aa1a7fc7d13",
+      "name": "Moderation",
+      "slug": "moderation",
+      "description": "Bots that help moderate your server",
+      "icon": "shield",
+      "type": "BOT",
+      "isPopular": true
+    },
+    {
+      "id": "693e774c-364f-4d80-936d-7354d90e2be5",
+      "name": "Gaming",
+      "slug": "gaming",
+      "description": "Servers for gamers and gaming communities",
+      "icon": "gamepad",
+      "type": "SERVER",
+      "isPopular": true
+    }
+  ]
+}
+```
+
+The example above is trimmed from a live response on 2026-12-05.
+
+## Category fields
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `id` | string | Category ID. |
+| `name` | string | Display name. |
+| `slug` | string | URL/query slug. Use this with the public `category` filter. |
+| `description` | string | Category description. |
+| `icon` | string | Icon identifier. |
+| `type` | `"BOT" \| "SERVER"` | Which directory the category belongs to. |
+| `isPopular` | boolean | Popular flag. |
+
+## Notes
+
+- The response is a flat list containing both bot and server categories.
+- The response does not include pagination.

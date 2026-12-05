@@ -1,0 +1,63 @@
+---
+title: API reference
+description: Public directory endpoints and authenticated bot, server, and heartbeat routes.
+---
+
+The DiscordBots.in developer platform has four route groups. Public routes read
+the directory. Bot and server routes are authenticated by a listing key. The
+heartbeat route goes to the monitor host.
+
+## Route groups
+
+| Group | Base URL | Auth |
+| --- | --- | --- |
+| [Public directory](/docs/api-reference/public) | `https://api.discordbots.in` | None |
+| [Bot API](/docs/api-reference/bots) | `https://api.discordbots.in/api/v1/bots` | Bot key |
+| [Server API](/docs/api-reference/servers) | `https://api.discordbots.in/api/v1/servers` | Server key |
+| [Bot heartbeat](/docs/api-reference/bots/heartbeat) | `https://bot-monitor.discordbots.in/api/v1/heartbeat` | Bot key |
+
+Aliases also exist for the authenticated APIs:
+
+- `/api/v1/bots` and `/api/bots`
+- `/api/v1/servers` and `/api/servers`
+
+Use the versioned `/api/v1/*` path in new integrations.
+
+## Endpoints
+
+### Public
+
+- [List public bots](/docs/api-reference/public/bots)
+- [List public servers](/docs/api-reference/public/servers)
+- [List public categories](/docs/api-reference/public/categories)
+
+### Bot
+
+- [Get bot profile](/docs/api-reference/bots/get-profile)
+- [Sync bot commands](/docs/api-reference/bots/sync-commands)
+- [Check bot vote](/docs/api-reference/bots/check-vote)
+- [Post bot stats](/docs/api-reference/bots/post-stats)
+- [Send bot heartbeat](/docs/api-reference/bots/heartbeat)
+
+### Server
+
+- [Get server profile](/docs/api-reference/servers/get-profile)
+- [Post server stats](/docs/api-reference/servers/post-stats)
+- [Check server vote](/docs/api-reference/servers/check-vote)
+
+## Common conventions
+
+- All requests and responses are JSON.
+- Discord IDs are strings and must be 17–20 digit snowflakes where a user or
+  guild ID is required.
+- Authenticated error responses use `{"success": false, "error": "CODE", "message": "..."}`.
+- Public list responses include `pagination`.
+- The older Markdown reference shows a nested error object and a few older vote
+  fields; the current rendered docs and live responses use the forms documented
+  on these pages.
+
+<Callout type="warn" title="No OpenAPI spec">
+DiscordBots.in does not publish an OpenAPI document at `/openapi.json` or
+`/openapi.yaml`. This reference is based on the published docs, live public
+probes, and official SDK source.
+</Callout>

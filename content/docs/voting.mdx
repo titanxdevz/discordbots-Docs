@@ -1,0 +1,241 @@
+---
+title: Vote system
+description: How the 12-hour vote cycle works, what the vote check returns, and how to grant rewards safely.
+---
+
+Users can vote for a bot or server once every 12 hours. Votes drive the home
+page, category, and trending rankings. Developers use the vote check or a vote
+webhook to grant in-bot rewards.
+
+## Vote cycle
+
+- A vote becomes active immediately and starts a 12-hour cooldown.
+- `hasVoted` is `true` while the vote is active.
+- `canVote` is `false` while the cooldown is running.
+- `expiresAt` is the end of the active vote. It is `null` when the user can vote
+  again.
+- `remainingMs` is the remaining cooldown in milliseconds. It is `0` when the
+  user can vote.
+- `voteWeight` is the weight applied to the vote. The published example shows a
+  weight of 2 for a weekend vote; the older Markdown reference describes a
+  weekend multiplier of 2.
+- `userTotalVotes` is the user's total votes for that listing.
+
+<Callout type="info" title="Do not infer eligibility from a timestamp alone">
+Use `hasVoted` and `canVote` as the primary decision fields. `expiresAt` and
+`remainingMs` describe the cooldown, but a clock skew between your host and the
+API can make a timestamp comparison unreliable.
+</Callout>
+
+## Vote check response
+
+Current fields from the rendered documentation:
+
+<TypeTable
+  type={{
+    discordId: {
+      type: 'string',
+      description: 'Discord snowflake supplied in the path.',
+    },
+    userId: {
+      type: 'string',
+      description: 'Internal DiscordBots.in user ID.',
+    },
+    username: {
+      type: 'string',
+      description: 'Display name of the voter.',
+    },
+    hasVoted: {
+      type: 'boolean',
+      description: 'Whether a vote is currently active.',
+    },
+    voted: {
+      type: '0 | 1',
+      description: 'Numeric form of the active vote state.',
+    },
+    canVote: {
+      type: 'boolean',
+      description: 'Whether the user may vote again now.',
+    },
+    lastVoteAt: {
+      type: 'string | null',
+      description: 'When the user last voted.',
+    },
+    voteWeight: {
+      type: 'number',
+      description: 'Weight applied to the active vote. May be omitted when there is no active vote.',
+    },
+    expiresAt: {
+      type: 'string | null',
+      description: 'End of the active vote, or null when the user can vote.',
+    },
+    remainingMs: {
+      type: 'number',
+      description: 'Remaining cooldown in milliseconds.',
+    },
+    userTotalVotes: {
+      type: 'number',
+      description: 'Total votes this user has cast for the listing.',
+    },
+  }}
+/>
+
+```json title="Active vote"
+{
+  "success": true,
+  "data": {
+    "discordId": "123456789012345678",
+    "userId": "usr_voter1",
+    "username": "Alex",
+    "hasVoted": true,
+    "voted": 1,
+    "canVote": false,
+    "lastVoteAt": "2026-11-15T09:30:00.000Z",
+    "voteWeight": 2,
+    "expiresAt": "2026-11-15T21:30:00.000Z",
+    "remainingMs": 39600000,
+    "userTotalVotes": 14
+  },
+  "message": "User has voted and is currently on cooldown."
+}
+```
+
+```json title="No active vote"
+{
+  "success": true,
+  "data": {
+    "discordId": "123456789012345678",
+    "userId": "usr_voter1",
+    "username": "Alex",
+    "hasVoted": false,
+    "voted": 0,
+    "canVote": true,
+    "lastVoteAt": "2026-11-14T10:00:00.000Z",
+    "expiresAt": null,
+    "remainingMs": 0,
+    "userTotalVotes": 13
+  },
+  "message": "User is eligible to vote."
+}
+```
+
+<Callout type="warn" title="Older field names may still appear">
+The older Markdown reference uses `lastVotedAt`, `nextVoteAt`, `isWeekend`, and
+`multiplier`. The current rendered docs use `lastVoteAt`, `expiresAt`,
+`remainingMs`, `voteWeight`, and `userTotalVotes`. The Go SDK model carries both
+sets, so a response may include both. Read the current fields first and treat
+the older ones as optional aliases.
+</Callout>
+
+## Check a bot vote
+
+<Tabs items={['JavaScript', 'Python', 'Go']}>
+  <Tab value="JavaScript">
+    ```ts title="vote-check.ts"
+    import { DiscordBots } from '@discordbots/sdk';
+
+    const sdk = new DiscordBots({
+      apiKey: process.env.DISCORDBOTS_API_KEY!,
+    });
+
+    const vote = await sdk.checkVote('123456789012345678');
+
+    if (vote.hasVoted) {
+      console.log(`reward ${vote.voteWeight ?? 1}x`);
+    } else {
+      console.log('not on cooldown');
+    }
+    ```
+  </Tab>
+  <Tab value="Python">
+    ```python title="vote_check.py"
+    import os
+    from discordbots import DiscordBots
+
+    with DiscordBots(api_key=os.environ["DISCORDBOTS_API_KEY"]) as sdk:
+        vote = sdk.check_vote("123456789012345678")
+
+        if vote.has_voted:
+            print(f"reward {vote.vote_weight or 1}x")
+        else:
+            print("not on cooldown")
+    ```
+  </Tab>
+  <Tab value="Go">
+    ```go title="main.go"
+    package main
+
+    import (
+    	"context"
+    	"log"
+    	"os"
+
+    	"github.com/discordbots-in/golang-sdk"
+    )
+
+    func main() {
+    	client, err := discordbots.NewBotClient(discordbots.Config{
+    		APIKey: os.Getenv("DISCORDBOTS_BOT_API_KEY"),
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	vote, err := client.CheckVote(context.Background(), "123456789012345678")
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	if vote.HasVoted {
+    		log.Printf("vote is active, weight available: %t", vote.VoteWeight != nil)
+    	}
+    }
+    ```
+  </Tab>
+</Tabs>
+
+## Check a server vote
+
+Server listings use the same fields on the server route:
+
+```http
+GET /api/v1/servers/votes/123456789012345678
+Authorization: Bearer srv_sec_your_key_here
+```
+
+The Go SDK exposes a server client. The JavaScript and Python SDKs do not; use
+raw HTTP for those endpoints.
+
+## Granting rewards safely
+
+<Steps>
+  <Step>
+    Verify the request comes from DiscordBots.in. For a vote command, the user
+    is already authenticated by Discord. For a webhook, verify the signature.
+  </Step>
+  <Step>
+    Read `hasVoted` (or the webhook `vote.id`).
+  </Step>
+  <Step>
+    Check whether this vote was already rewarded. Store the vote ID or a
+    composite key such as `vote:<listing>:<user>:<expiresAt>`.
+  </Step>
+  <Step>
+    Grant the reward in the same transaction as the idempotency record.
+  </Step>
+  <Step>
+    Reply to Discord only after the transaction commits.
+  </Step>
+</Steps>
+
+<Callout type="warn" title="Polling is not a reward trigger">
+A vote check describes the current state. It does not prove that a new vote just
+happened. Use a vote webhook for event-driven rewards, and use the vote check as
+a fallback or for reconciliation.
+</Callout>
+
+## Testing
+
+Use a fake snowflake of 17–20 digits and a development key. The API returns
+`hasVoted: false`, `canVote: true`, `expiresAt: null`, and `remainingMs: 0` for a
+user with no active vote. Never test with a real user's vote state in production.

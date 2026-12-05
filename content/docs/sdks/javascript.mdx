@@ -1,0 +1,407 @@
+---
+title: JavaScript SDK
+description: Use @discordbots/sdk 1.0.8 for bot stats, votes, commands, heartbeats, webhooks, and discord.js.
+---
+
+Package: `@discordbots/sdk@1.0.8`  
+Runtime: Node.js 18 or newer.
+
+```bash
+npm install @discordbots/sdk
+```
+
+<Callout type="info" title="Source scope">
+This page describes the behavior of the published 1.0.8 npm package. The
+package's public repository metadata points at a different repository than the
+published tarball; the tarball is the authority for this page.
+</Callout>
+
+## Create a client
+
+```ts title="client.ts"
+import { DiscordBots } from '@discordbots/sdk';
+
+const sdk = new DiscordBots({
+  apiKey: process.env.DISCORDBOTS_API_KEY!,
+  botId: '932627636079976489',
+});
+```
+
+`botId` is optional. When it is omitted, the API uses the listing bound to the
+key.
+
+### Options
+
+<TypeTable
+  type={{
+    apiKey: {
+      type: 'string',
+      description: 'Required bot API key.',
+    },
+    botId: {
+      type: 'string',
+      description: 'Optional default listing ID or client ID.',
+    },
+    client: {
+      type: 'DiscordJsClientLike',
+      description: 'Optional discord.js Client used by autoPost, postStats, and syncCommands.',
+    },
+    baseUrl: {
+      type: 'string',
+      description: 'Defaults to https://api.discordbots.in/api/v1.',
+    },
+    monitorBaseUrl: {
+      type: 'string',
+      description: 'Defaults to https://bot-monitor.discordbots.in/api/v1.',
+    },
+    publicBaseUrl: {
+      type: 'string',
+      description: 'Used by the bundled public directory client. Its default is currently incorrect; see the warning below.',
+    },
+    authHeader: {
+      type: "'bearer' | 'x-api-key'",
+      description: "Defaults to 'bearer'.",
+    },
+    timeoutMs: {
+      type: 'number',
+      description: 'Optional request timeout.',
+    },
+    fetch: {
+      type: 'FetchLike',
+      description: 'Optional fetch implementation.',
+    },
+    userAgent: {
+      type: 'string',
+      description: 'Optional User-Agent suffix.',
+    },
+  }}
+/>
+
+## Bot profile
+
+`getBot()` and `getProfile()` are the same operation. Both call the
+authenticated bot profile endpoint and return `bot`, `votes`, and `commands`.
+
+```ts title="profile.ts"
+import { DiscordBots } from '@discordbots/sdk';
+
+const sdk = new DiscordBots({
+  apiKey: process.env.DISCORDBOTS_API_KEY!,
+});
+
+const profile = await sdk.getBot();
+
+console.log(profile.bot.name);
+console.log(profile.votes.total, profile.votes.weekly, profile.votes.monthly);
+console.log(profile.commands.map((command) => command.name));
+```
+
+## Sync commands
+
+`syncCommands` accepts an array of `BotCommand` objects or a `discord.js`
+client. It sends a `PUT` to `/bots/commands` or
+`/bots/:id/commands`.
+
+```ts title="sync-commands.ts"
+import { DiscordBots } from '@discordbots/sdk';
+
+const sdk = new DiscordBots({
+  apiKey: process.env.DISCORDBOTS_API_KEY!,
+});
+
+const result = await sdk.syncCommands([
+  {
+    name: 'play',
+    description: 'Plays a track or playlist',
+    category: 'Music',
+    usage: '/play <query>',
+  },
+  {
+    name: 'skip',
+    description: 'Skips the current track',
+    category: 'Music',
+  },
+]);
+
+console.log(`synced ${result.count} commands at ${result.updatedAt}`);
+```
+
+Each command needs `name` and `description`; `category` and `usage` are optional.
+The operation is rate limited to 30 requests per minute.
+
+## Check a vote
+
+`checkVote()` requires a 17–20 digit Discord snowflake. It throws
+`DiscordBotsError` with code `INVALID_DISCORD_ID` before making a request if the
+ID does not match.
+
+```ts title="check-vote.ts"
+import { DiscordBots } from '@discordbots/sdk';
+
+const sdk = new DiscordBots({
+  apiKey: process.env.DISCORDBOTS_API_KEY!,
+});
+
+const vote = await sdk.checkVote('123456789012345678');
+
+if (vote.hasVoted) {
+  console.log(`weight ${vote.voteWeight ?? 1}, ends ${vote.expiresAt}`);
+} else {
+  console.log(`can vote in ${vote.remainingMs} ms`);
+}
+
+const simple: boolean = await sdk.hasVoted('123456789012345678');
+console.log(simple);
+```
+
+## Post stats
+
+`postStats` accepts:
+
+- `{ serverCount, shardCount? }`
+- A `discord.js` client
+- A `discord.js` `ShardingManager`
+- A numeric `serverCount`, with an optional shard count
+
+```ts title="post-stats.ts"
+import { DiscordBots } from '@discordbots/sdk';
+
+const sdk = new DiscordBots({
+  apiKey: process.env.DISCORDBOTS_API_KEY!,
+});
+
+const result = await sdk.postStats({
+  serverCount: 1520,
+  shardCount: 2,
+});
+
+console.log(result.serverCount, result.updatedAt);
+```
+
+The client validates that `serverCount` and `shardCount` are non-negative
+integers before sending. A direct `postStats` call is not automatically retried.
+
+## Auto-post stats
+
+`autoPost` uses `discord.js` to collect stats, waits for `clientReady` if
+needed, checks every 60 seconds by default, and only posts when `serverCount` or
+`shardCount` changes.
+
+```ts title="auto-post.ts"
+import { Client, GatewayIntentBits } from 'discord.js';
+import { DiscordBots } from '@discordbots/sdk';
+
+const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+const sdk = new DiscordBots({
+  apiKey: process.env.DISCORDBOTS_API_KEY!,
+  client,
+});
+
+const poster = sdk.autoPost({
+  intervalMs: 60_000,
+  onPosted: (result) => console.log(`posted ${result.serverCount}`),
+  onError: (error) => console.error('auto-post failed', error),
+});
+
+await client.login(process.env.DISCORD_TOKEN);
+```
+
+The interval is clamped to at least 60 seconds. Call `poster.stop()` to stop the
+timer or `await poster.postNow()` to send immediately.
+
+## Heartbeat
+
+A single heartbeat:
+
+```ts title="heartbeat.ts"
+import { DiscordBots } from '@discordbots/sdk';
+
+const sdk = new DiscordBots({
+  apiKey: process.env.DISCORDBOTS_API_KEY!,
+});
+
+const result = await sdk.heartbeat();
+console.log(result.discordbotId, result.status);
+```
+
+A recurring heartbeat:
+
+```ts title="start-heartbeat.ts"
+import { DiscordBots } from '@discordbots/sdk';
+
+const sdk = new DiscordBots({
+  apiKey: process.env.DISCORDBOTS_API_KEY!,
+});
+
+const handle = sdk.startHeartbeat({
+  intervalMs: 60_000,
+  onHeartbeat: (result) => console.log(result.status),
+  onError: (error) => console.error('heartbeat failed', error),
+});
+
+// Later:
+handle.stop();
+```
+
+The interval is clamped to at least 25 seconds. The default is 60 seconds and
+`sendOnStart` defaults to `true`. The monitor documents a 3/minute per-key
+limit, so do not shorten the interval below 60 seconds without a reason.
+
+## discord.js
+
+Pass a `discord.js` client to the constructor to use it as the default for
+`postStats`, `syncCommands`, and `autoPost`:
+
+```ts title="discordjs.ts"
+import { Client, GatewayIntentBits } from 'discord.js';
+import { DiscordBots } from '@discordbots/sdk';
+
+const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+const sdk = new DiscordBots({
+  apiKey: process.env.DISCORDBOTS_API_KEY!,
+  client,
+});
+
+client.once('clientReady', async () => {
+  await sdk.postStats(client);
+  await sdk.syncCommands(client);
+});
+
+await client.login(process.env.DISCORD_TOKEN);
+```
+
+`syncCommands(client)` reads `client.application.commands.cache`, falling back to
+`client.application.commands.fetch()`. `postStats(client)` reads
+`client.guilds.cache.size` and the shard count when available.
+
+## Webhooks
+
+The webhook entry point is a separate export and works with the Web
+`Request`/`Response` API.
+
+```ts title="app/api/webhooks/discordbots/route.ts"
+import { WebhookHandler } from '@discordbots/sdk/webhook';
+
+const webhook = new WebhookHandler({
+  secret: process.env.DISCORDBOTS_WEBHOOK_SECRET!,
+  requireTimestamp: true,
+  allowAuthorizationFallback: false,
+});
+
+webhook.on('botVote', async (payload) => {
+  console.log(payload.vote.id, payload.user.discordId, payload.vote.weight);
+});
+
+webhook.on('serverVote', async (payload) => {
+  console.log(payload.server.guildId, payload.vote.id);
+});
+
+webhook.on('test', async (payload) => {
+  console.log(payload.message);
+});
+
+export async function POST(request: Request): Promise<Response> {
+  return webhook.handleWebRequest(request);
+}
+```
+
+Other webhook entry points:
+
+| Import | Export |
+| --- | --- |
+| `@discordbots/sdk/webhook` | `WebhookHandler`, `createWebhookHandler` |
+| `@discordbots/sdk/express` | `createExpressMiddleware` |
+| `@discordbots/sdk/fastify` | `fastifyWebhookPlugin`, `createFastifyHandler` |
+
+The handler verifies the signature, checks the timestamp window, parses the
+payload, dispatches listeners, and returns a `Response`. If a listener throws,
+the SDK returns `500`; design listeners so a failure does not lose work that was
+already acknowledged.
+
+## Public directory client
+
+The package includes `PublicDirectoryClient` and exposes `sdk.directory`.
+**The published client does not match the live public API.**
+
+- Its default base is `https://discordbots.in/api`; live requests to
+  `/api/bots`, `/api/servers`, and `/api/categories` returned `404` during
+  verification.
+- It normalizes `{ items }`, `{ bots }`, or a bare array. The live public API
+  returns `{ success, data, pagination }`.
+
+Use the documented public endpoints directly:
+
+```ts title="public-directory.ts"
+type PublicBot = {
+  id: string;
+  clientId: string;
+  name: string;
+  votesCount: number;
+};
+
+type PublicBotList = {
+  success: true;
+  data: PublicBot[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+    hasNextPage: boolean;
+    hasPrevPage: boolean;
+  };
+};
+
+const response = await fetch(
+  'https://api.discordbots.in/bots?page=1&limit=10&sort=votes',
+);
+const body = (await response.json()) as PublicBotList;
+
+for (const bot of body.data) {
+  console.log(bot.name, bot.clientId, bot.votesCount);
+}
+```
+
+See [public bots](/docs/api-reference/public/bots) for the live field set.
+
+## Errors
+
+```ts title="errors.ts"
+import {
+  DiscordBotsApiError,
+  DiscordBotsError,
+  RateLimitError,
+} from '@discordbots/sdk';
+
+try {
+  // sdk.postStats(...)
+} catch (error) {
+  if (error instanceof RateLimitError) {
+    console.error(`retry after ${error.retryAfter}s`);
+  } else if (error instanceof DiscordBotsApiError) {
+    console.error(error.status, error.path, error.message);
+  } else if (error instanceof DiscordBotsError) {
+    console.error(error.code, error.message);
+  }
+}
+```
+
+| Class | Meaning |
+| --- | --- |
+| `DiscordBotsError` | SDK validation or configuration error. |
+| `DiscordBotsApiError` | Non-2xx API response. Includes `status`, `path`, `body`, and optional rate-limit metadata. |
+| `RateLimitError` | HTTP 429. Includes `retryAfter` and optional `limit`. |
+| `WebhookVerificationError` | Webhook signature, timestamp, or payload failure. |
+
+## Limits and defaults
+
+| Behavior | Value |
+| --- | --- |
+| Default API base | `https://api.discordbots.in/api/v1` |
+| Default monitor base | `https://bot-monitor.discordbots.in/api/v1` |
+| Auth header | Bearer by default |
+| Heartbeat default | 60 seconds |
+| Heartbeat minimum | 25 seconds |
+| Auto-post default | 60 seconds |
+| Auto-post minimum | 60 seconds |
+| Vote ID validation | 17–20 digits |

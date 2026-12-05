@@ -1,0 +1,277 @@
+---
+title: Quickstart
+description: Generate a key, post stats, check a vote, and start a heartbeat.
+---
+
+This quickstart uses a bot listing. Server listings follow the same pattern with
+a server key and the `/api/v1/servers` routes.
+
+## 1. Create a listing and generate a key
+
+<Steps>
+  <Step>
+    Sign in at [discordbots.in](https://discordbots.in) and open `/account`.
+  </Step>
+  <Step>
+    Select the bot or server listing you want to automate.
+  </Step>
+  <Step>
+    Open the **API Keys & Webhooks** tab
+    (`/account/listings/<id>?tab=developer`).
+  </Step>
+  <Step>
+    Select **Generate API Key** and copy the key into your secret manager.
+  </Step>
+</Steps>
+
+Store the key as an environment variable. The official SDK READMEs use
+`DISCORDBOTS_API_KEY`; the Go README uses `DISCORDBOTS_BOT_API_KEY`.
+
+```bash title=".env"
+DISCORDBOTS_API_KEY=bot_sec_your_key_here
+```
+
+<Callout type="warn" title="Do not commit the key">
+Add `.env` to `.gitignore`, use your host's secret store in production, and
+never expose the key to a browser or Discord client.
+</Callout>
+
+## 2. Install an SDK
+
+<Tabs items={['JavaScript', 'Python', 'Go']}>
+  <Tab value="JavaScript">
+    ```bash
+    npm install @discordbots/sdk
+    ```
+
+    Requires Node.js 18 or newer.
+  </Tab>
+  <Tab value="Python">
+    ```bash
+    pip install discordbots-sdk
+    ```
+
+    Requires Python 3.9 or newer.
+  </Tab>
+  <Tab value="Go">
+    ```bash
+    go get github.com/discordbots-in/golang-sdk
+    ```
+
+    Requires Go 1.22 or newer.
+  </Tab>
+</Tabs>
+
+## 3. Post bot stats
+
+<Tabs items={['cURL', 'JavaScript', 'Python', 'Go']}>
+  <Tab value="cURL">
+    ```bash
+    curl -X POST https://api.discordbots.in/api/v1/bots/stats \
+      -H "Authorization: Bearer $DISCORDBOTS_API_KEY" \
+      -H "Content-Type: application/json" \
+      -d '{"serverCount": 1520, "shardCount": 2}'
+    ```
+  </Tab>
+  <Tab value="JavaScript">
+    ```ts title="post-stats.ts"
+    import { DiscordBots } from '@discordbots/sdk';
+
+    const sdk = new DiscordBots({
+      apiKey: process.env.DISCORDBOTS_API_KEY!,
+    });
+
+    const result = await sdk.postStats({
+      serverCount: 1520,
+      shardCount: 2,
+    });
+
+    console.log(result.serverCount, result.updatedAt);
+    ```
+  </Tab>
+  <Tab value="Python">
+    ```python title="post_stats.py"
+    import os
+    from discordbots import DiscordBots
+
+    with DiscordBots(api_key=os.environ["DISCORDBOTS_API_KEY"]) as sdk:
+        result = sdk.post_stats(1520, shard_count=2)
+        print(result.server_count, result.updated_at)
+    ```
+  </Tab>
+  <Tab value="Go">
+    ```go title="main.go"
+    package main
+
+    import (
+    	"context"
+    	"log"
+    	"os"
+
+    	"github.com/discordbots-in/golang-sdk"
+    )
+
+    func main() {
+    	client, err := discordbots.NewBotClient(discordbots.Config{
+    		APIKey: os.Getenv("DISCORDBOTS_BOT_API_KEY"),
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	shards := 2
+    	result, err := client.UpdateStats(context.Background(), discordbots.BotStats{
+    		ServerCount: 1520,
+    		ShardCount:  &shards,
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	log.Printf("posted %d servers at %s", result.ServerCount, result.UpdatedAt)
+    }
+    ```
+  </Tab>
+</Tabs>
+
+`serverCount` is required and must be a non-negative integer. `shardCount` is
+optional. The current web docs also accept `server_count`/`servers` and
+`shard_count`/`shards` as aliases.
+
+## 4. Check a vote
+
+<Tabs items={['cURL', 'JavaScript', 'Python', 'Go']}>
+  <Tab value="cURL">
+    ```bash
+    curl https://api.discordbots.in/api/v1/bots/votes/123456789012345678 \
+      -H "Authorization: Bearer $DISCORDBOTS_API_KEY"
+    ```
+  </Tab>
+  <Tab value="JavaScript">
+    ```ts title="check-vote.ts"
+    import { DiscordBots } from '@discordbots/sdk';
+
+    const sdk = new DiscordBots({
+      apiKey: process.env.DISCORDBOTS_API_KEY!,
+    });
+
+    const vote = await sdk.checkVote('123456789012345678');
+    console.log(vote.hasVoted, vote.canVote, vote.expiresAt);
+    ```
+  </Tab>
+  <Tab value="Python">
+    ```python title="check_vote.py"
+    import os
+    from discordbots import DiscordBots
+
+    with DiscordBots(api_key=os.environ["DISCORDBOTS_API_KEY"]) as sdk:
+        vote = sdk.check_vote("123456789012345678")
+        print(vote.has_voted, vote.can_vote, vote.expires_at)
+    ```
+  </Tab>
+  <Tab value="Go">
+    ```go title="main.go"
+    package main
+
+    import (
+    	"context"
+    	"log"
+    	"os"
+
+    	"github.com/discordbots-in/golang-sdk"
+    )
+
+    func main() {
+    	client, err := discordbots.NewBotClient(discordbots.Config{
+    		APIKey: os.Getenv("DISCORDBOTS_BOT_API_KEY"),
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	vote, err := client.CheckVote(context.Background(), "123456789012345678")
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	log.Printf("hasVoted=%t canVote=%t", vote.HasVoted, vote.CanVote)
+    }
+    ```
+  </Tab>
+</Tabs>
+
+A vote check requires a Discord snowflake made of 17–20 digits. See the
+[vote system](/docs/voting) for the cooldown and weight fields.
+
+## 5. Start the heartbeat
+
+The monitor expects a heartbeat once per minute. Two consecutive misses mark the
+bot offline.
+
+<Tabs items={['cURL', 'JavaScript', 'Python', 'Go']}>
+  <Tab value="cURL">
+    ```bash
+    curl -X POST https://bot-monitor.discordbots.in/api/v1/heartbeat \
+      -H "X-API-Key: $DISCORDBOTS_API_KEY"
+    ```
+  </Tab>
+  <Tab value="JavaScript">
+    ```ts title="heartbeat.ts"
+    import { DiscordBots } from '@discordbots/sdk';
+
+    const sdk = new DiscordBots({
+      apiKey: process.env.DISCORDBOTS_API_KEY!,
+    });
+
+    sdk.startHeartbeat({
+      onHeartbeat: (result) => console.log(result.status),
+      onError: (error) => console.error(error),
+    });
+    ```
+  </Tab>
+  <Tab value="Python">
+    ```python title="heartbeat.py"
+    import os
+    from discordbots import DiscordBots
+
+    sdk = DiscordBots(api_key=os.environ["DISCORDBOTS_API_KEY"])
+    handle = sdk.start_heartbeat(on_heartbeat=lambda r: print(r.status))
+    ```
+  </Tab>
+  <Tab value="Go">
+    ```go title="main.go"
+    package main
+
+    import (
+    	"context"
+    	"log"
+    	"os"
+
+    	"github.com/discordbots-in/golang-sdk"
+    )
+
+    func main() {
+    	client, err := discordbots.NewBotClient(discordbots.Config{
+    		APIKey: os.Getenv("DISCORDBOTS_BOT_API_KEY"),
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	result, err := client.Heartbeat(context.Background())
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	log.Printf("heartbeat: %s", result.Status)
+    }
+    ```
+  </Tab>
+</Tabs>
+
+## 6. Add webhooks
+
+Register a URL in the listing's **API Keys & Webhooks** tab, store the webhook
+secret, and verify the signature before granting a reward. Continue with
+[webhooks](/docs/webhooks) and the
+[security checklist](/docs/webhooks/security).

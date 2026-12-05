@@ -1,0 +1,4 @@
+{
+  "title": "Server API",
+  "pages": ["get-profile", "post-stats", "check-vote"]
+}

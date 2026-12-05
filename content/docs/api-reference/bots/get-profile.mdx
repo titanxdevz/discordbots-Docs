@@ -1,0 +1,92 @@
+﻿---
+title: Get bot profile
+description: Fetch the authenticated bot profile, vote totals, and registered commands.
+---
+
+`GET /api/v1/bots` returns the bot bound to the authenticated key. It also
+accepts a bot ID or client ID path segment.
+
+## Endpoints
+
+```http
+GET https://api.discordbots.in/api/v1/bots
+GET https://api.discordbots.in/api/v1/bots/:idOrClientId
+```
+
+Aliases:
+
+- `GET /api/v1/bots/stats`
+- `GET /api/v1/bots/profile`
+- `GET /api/bots/...` (unversioned alias)
+
+## Authentication
+
+- `Authorization: Bearer <bot_api_key>`
+- or `x-api-key: <bot_api_key>`
+
+## Response
+
+```json title="200 OK"
+{
+  "success": true,
+  "data": {
+    "bot": {
+      "id": "bot_99182a",
+      "clientId": "932627636079976489",
+      "name": "CustomMusic",
+      "avatar": "bots/932627636079976489.jpeg",
+      "avatarUrl": "/cdn/bots/932627636079976489.jpeg",
+      "prefix": "/",
+      "shortDesc": "High fidelity audio bot with zero lag.",
+      "serverCount": 1520,
+      "shardCount": 2,
+      "isApproved": true,
+      "isCertified": true,
+      "isFeatured": false,
+      "owner": {
+        "id": "usr_owner1",
+        "name": "Developer",
+        "discordId": "123456789012345678",
+        "avatar": "https://cdn.discordapp.com/avatars/..."
+      },
+      "categories": [
+        { "id": "cat_music", "name": "Music", "slug": "music" }
+      ]
+    },
+    "votes": {
+      "total": 350,
+      "weekly": 42,
+      "monthly": 150,
+      "today": 6
+    },
+    "commands": [
+      {
+        "name": "play",
+        "description": "Plays music from YouTube or Spotify",
+        "category": "Music",
+        "usage": "/play <song>"
+      }
+    ]
+  },
+  "message": "Bot profile, votes, and commands retrieved successfully."
+}
+```
+
+The response shape above is from the published rendered docs.
+
+## Errors
+
+| Status | When |
+| --- | --- |
+| `401 UNAUTHORIZED` | Missing or invalid bot key. |
+| `403 FORBIDDEN` | The key belongs to a different listing. |
+| `404 NOT_FOUND` | Bot not found. |
+| `429 TOO_MANY_REQUESTS` | Rate limit exceeded. |
+
+## Notes
+
+- The authenticated profile is a different response from the public
+  [`/bots/:id`](/docs/api-reference/public/bots) endpoint. The public endpoint
+  returns `data` as the bot object; this endpoint returns `data.bot`,
+  `data.votes`, and `data.commands`.
+- The rate limit is 60 requests/minute per key.

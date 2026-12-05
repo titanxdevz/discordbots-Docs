@@ -1,0 +1,125 @@
+---
+title: Introduction
+description: The DiscordBots.in developer platform for bot stats, votes, commands, heartbeats, and webhooks.
+---
+
+DiscordBots.in is a Discord bot list and server list. Logged-in users can vote
+for a listing once every 12 hours, and developers can publish bot or server
+stats, sync slash commands, check votes, and receive vote webhooks.
+
+This site documents the developer API and the three official SDKs:
+
+- **JavaScript / TypeScript**: `@discordbots/sdk`
+- **Python**: `discordbots-sdk`
+- **Go**: `github.com/discordbots-in/golang-sdk`
+
+<Cards>
+  <Card
+    title="Quickstart"
+    description="Generate a key, post stats, and check a vote."
+    href="/docs/quickstart"
+  />
+  <Card
+    title="API Reference"
+    description="Every documented endpoint, one page each."
+    href="/docs/api-reference"
+  />
+  <Card
+    title="Webhooks"
+    description="Signed vote events and verification requirements."
+    href="/docs/webhooks"
+  />
+  <Card
+    title="SDKs"
+    description="Install and use the TypeScript, Python, and Go clients."
+    href="/docs/sdks"
+  />
+</Cards>
+
+## API surfaces
+
+| Surface | Base URL | Authentication |
+| --- | --- | --- |
+| Public directory | `https://api.discordbots.in` | None |
+| Developer bot API | `https://api.discordbots.in/api/v1/bots` | Bot key |
+| Developer server API | `https://api.discordbots.in/api/v1/servers` | Server key |
+| Bot monitor | `https://bot-monitor.discordbots.in/api/v1/heartbeat` | Bot key |
+
+The authenticated routes also have an alias without the version segment:
+
+- `/api/v1/bots` and `/api/bots`
+- `/api/v1/servers` and `/api/servers`
+
+Use the versioned path in new integrations.
+
+## What you can do
+
+- **Publish stats.** Send guild and shard counts for a bot, or member and
+  online counts for a server.
+- **Check votes.** Read whether a Discord user has an active vote, when the
+  cooldown expires, and the weight applied to the vote.
+- **Sync commands.** Publish the slash commands shown on a bot listing.
+- **Receive webhooks.** Get a signed `VOTE` delivery when a user votes, and a
+  `TEST` delivery from the dashboard.
+- **Report uptime.** Send a heartbeat once per minute so the monitor can mark a
+  bot offline after two missed beats.
+- **Read the directory.** Browse public bots, servers, and categories without a
+  key.
+
+## Authentication at a glance
+
+Generate a key from `/account` → your listing → **API Keys & Webhooks** →
+**Generate API Key**, then send it with every authenticated request:
+
+```http
+Authorization: Bearer bot_sec_your_key_here
+Content-Type: application/json
+```
+
+`x-api-key` is also accepted:
+
+```http
+x-api-key: bot_sec_your_key_here
+```
+
+Bot keys (`bot_sec_`) are scoped to bot routes. Server keys (`srv_sec_`) are
+scoped to server routes. Public directory routes do not use either key.
+
+<Callout type="warn" title="Keep keys on the server">
+Never ship a bot or server API key in client-side JavaScript, a mobile app, or a
+public repository. The developer API is not a browser API. Make requests from
+your bot process, backend, or a serverless function.
+</Callout>
+
+## Documentation conventions
+
+- Request and response bodies use JSON with camelCase field names.
+- Discord IDs are strings, even when they look numeric.
+- Timestamps are ISO 8601 strings.
+- Endpoint pages show the canonical path first; aliases are listed below it.
+- The examples use fake IDs and tokens. They are not live credentials.
+
+<Callout title="Source policy" type="info">
+Every endpoint, field, header, limit, and error in this documentation comes from
+one of: the published DiscordBots.in docs, a live public endpoint response, or
+the source of an official SDK. The two published doc versions disagree in a few
+places; those differences are called out on the relevant page and tracked in
+`UNVERIFIED.md`.
+</Callout>
+
+## Next steps
+
+<Steps>
+  <Step>
+    Read the [quickstart](/docs/quickstart) and make your first authenticated
+    request.
+  </Step>
+  <Step>
+    Decide which credential your integration needs in
+    [authentication](/docs/authentication).
+  </Step>
+  <Step>
+    Add vote rewards with the [vote system](/docs/voting) or
+    [webhooks](/docs/webhooks).
+  </Step>
+</Steps>

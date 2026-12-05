@@ -1,0 +1,408 @@
+---
+title: Python SDK
+description: Use discordbots-sdk 1.0.8 for sync and async bot stats, votes, commands, heartbeats, and webhooks.
+---
+
+Package: `discordbots-sdk==1.0.8`  
+Runtime: Python 3.9 or newer  
+Dependency: `httpx`
+
+```bash
+pip install discordbots-sdk
+```
+
+<Callout type="info" title="Source scope">
+This page describes the published 1.0.8 PyPI wheel. The SDK has no public
+directory client and no server client; those are HTTP-only in Python.
+</Callout>
+
+## Create a client
+
+The synchronous client:
+
+```python title="client.py"
+import os
+
+from discordbots import DiscordBots
+
+with DiscordBots(
+    api_key=os.environ["DISCORDBOTS_API_KEY"],
+    bot_id="932627636079976489",
+) as sdk:
+    profile = sdk.get_bot()
+    print(profile.bot.name, profile.votes.total)
+```
+
+The asynchronous client:
+
+```python title="async_client.py"
+import asyncio
+import os
+
+from discordbots import AsyncDiscordBots
+
+
+async def main() -> None:
+    async with AsyncDiscordBots(
+        api_key=os.environ["DISCORDBOTS_API_KEY"],
+    ) as sdk:
+        profile = await sdk.get_bot()
+        print(profile.bot.name, profile.votes.total)
+
+
+asyncio.run(main())
+```
+
+### Options
+
+<TypeTable
+  type={{
+    api_key: {
+      type: 'str',
+      description: 'Required bot API key.',
+    },
+    bot_id: {
+      type: 'str | None',
+      description: 'Optional default listing ID or client ID.',
+    },
+    client: {
+      type: 'Any',
+      description: 'Optional discord.py Client or Bot.',
+    },
+    base_url: {
+      type: 'str | None',
+      description: 'Defaults to https://api.discordbots.in/api/v1.',
+    },
+    monitor_base_url: {
+      type: 'str | None',
+      description: 'Defaults to https://bot-monitor.discordbots.in/api/v1.',
+    },
+    auth_header: {
+      type: "'bearer' | 'x-api-key'",
+      description: "Defaults to 'bearer'.",
+    },
+    timeout: {
+      type: 'float',
+      description: 'Request timeout in seconds. Defaults to 10.',
+    },
+    user_agent: {
+      type: 'str | None',
+      description: 'Optional User-Agent suffix.',
+    },
+    http_client: {
+      type: 'httpx.Client | httpx.AsyncClient | None',
+      description: 'Optional custom HTTP client.',
+    },
+    monitor_http_client: {
+      type: 'httpx.Client | httpx.AsyncClient | None',
+      description: 'Optional custom monitor HTTP client.',
+    },
+  }}
+/>
+
+The asynchronous class uses the same option names and returns awaitable
+equivalents of the synchronous methods.
+
+## Bot profile
+
+```python title="profile.py"
+import os
+
+from discordbots import DiscordBots
+
+with DiscordBots(api_key=os.environ["DISCORDBOTS_API_KEY"]) as sdk:
+    profile = sdk.get_profile()
+    print(profile.bot.id, profile.bot.client_id)
+    print(profile.votes.total, profile.votes.weekly, profile.votes.monthly)
+    for command in profile.commands:
+        print(command.name, command.description)
+```
+
+`get_profile()` is an alias for `get_bot()`.
+
+## Sync commands
+
+`sync_commands()` accepts a sequence of `BotCommand` objects or mappings, or a
+`discord.py` client.
+
+```python title="sync_commands.py"
+import os
+
+from discordbots import BotCommand, DiscordBots
+
+with DiscordBots(api_key=os.environ["DISCORDBOTS_API_KEY"]) as sdk:
+    result = sdk.sync_commands(
+        [
+            BotCommand(
+                name="play",
+                description="Plays a track or playlist",
+                category="Music",
+                usage="/play <query>",
+            ),
+            BotCommand(
+                name="skip",
+                description="Skips the current track",
+                category="Music",
+            ),
+        ]
+    )
+    print(result.count, result.updated_at)
+```
+
+With a `discord.py` client, the SDK reads the app command tree, then
+`application_commands`, then prefixed commands. The operation is rate limited to
+30 requests per minute.
+
+## Check a vote
+
+`check_vote()` requires a 17–20 digit Discord snowflake. It validates locally and
+raises `DiscordBotsError` with code `INVALID_DISCORD_ID` before sending a
+request.
+
+```python title="check_vote.py"
+import os
+
+from discordbots import DiscordBots
+
+with DiscordBots(api_key=os.environ["DISCORDBOTS_API_KEY"]) as sdk:
+    vote = sdk.check_vote("123456789012345678")
+
+    if vote.has_voted:
+        print(f"weight {vote.vote_weight or 1}, ends {vote.expires_at}")
+    else:
+        print(f"can vote in {vote.remaining_ms} ms")
+
+    voted: bool = sdk.has_voted("123456789012345678")
+    print(voted)
+```
+
+<Callout type="warn" title="Vote field names">
+The Python dataclass exposes `last_vote_at`, `expires_at`, `remaining_ms`,
+`vote_weight`, and `user_total_votes`. The older Markdown reference used
+`lastVotedAt`, `nextVoteAt`, `isWeekend`, and `multiplier`; the SDK does not
+expose those legacy names. See the [vote system](/docs/voting).
+</Callout>
+
+## Post stats
+
+`post_stats` accepts an `UpdateStatsInput`, a mapping, a numeric server count, a
+`discord.py` client, or `None` when a client was supplied to the constructor.
+
+```python title="post_stats.py"
+import os
+
+from discordbots import DiscordBots, UpdateStatsInput
+
+with DiscordBots(api_key=os.environ["DISCORDBOTS_API_KEY"]) as sdk:
+    result = sdk.post_stats(UpdateStatsInput(server_count=1520, shard_count=2))
+    print(result.server_count, result.updated_at)
+
+    as_count = sdk.post_stats(1520, shard_count=2)
+    print(as_count.bot_id)
+```
+
+The SDK validates that counts are non-negative integers. A direct `post_stats`
+call is not automatically retried.
+
+## Auto-post stats
+
+`auto_post` requires a `discord.py` client, either passed to the constructor or
+to the method. It checks every 60 seconds by default and only posts when
+`server_count` or `shard_count` changes.
+
+```python title="auto_post.py"
+import os
+
+import discord
+from discord.ext import commands
+
+from discordbots import DiscordBots
+
+intents = discord.Intents.default()
+bot = commands.Bot(command_prefix="!", intents=intents)
+sdk = DiscordBots(
+    api_key=os.environ["DISCORDBOTS_API_KEY"],
+    client=bot,
+)
+
+poster = sdk.auto_post(
+    interval_seconds=60,
+    on_posted=lambda result, stats: print(f"posted {result.server_count}"),
+    on_error=lambda error: print("auto-post failed", error),
+)
+
+bot.run(os.environ["DISCORD_TOKEN"])
+```
+
+The interval is clamped to at least 60 seconds. `poster.stop()` stops the worker;
+`poster.post_now()` sends immediately.
+
+## Heartbeat
+
+A single heartbeat:
+
+```python title="heartbeat.py"
+import os
+
+from discordbots import DiscordBots
+
+with DiscordBots(api_key=os.environ["DISCORDBOTS_API_KEY"]) as sdk:
+    result = sdk.heartbeat()
+    print(result.discordbot_id, result.status)
+```
+
+A recurring heartbeat:
+
+```python title="start_heartbeat.py"
+import os
+
+from discordbots import DiscordBots
+
+sdk = DiscordBots(api_key=os.environ["DISCORDBOTS_API_KEY"])
+handle = sdk.start_heartbeat(
+    interval_seconds=60,
+    on_heartbeat=lambda result: print(result.status),
+    on_error=lambda error: print("heartbeat failed", error),
+)
+
+# Later:
+handle.stop()
+sdk.close()
+```
+
+The interval is clamped to at least 20 seconds. The default is 60 seconds. The
+monitor documents a 3/minute per-key limit, so 60 seconds is the safe cadence.
+
+## discord.py
+
+Pass the client once and let the SDK infer the bot ID and stats:
+
+```python title="discord_bot.py"
+import os
+
+import discord
+from discord.ext import commands
+
+from discordbots import AsyncDiscordBots
+
+intents = discord.Intents.default()
+bot = commands.Bot(command_prefix="!", intents=intents)
+sdk = AsyncDiscordBots(
+    api_key=os.environ["DISCORDBOTS_API_KEY"],
+    client=bot,
+)
+
+
+@bot.event
+async def on_ready() -> None:
+    print(f"logged in as {bot.user}")
+    await bot.tree.sync()
+    await sdk.sync_commands(bot)
+    sdk.start_heartbeat()
+
+
+bot.run(os.environ["DISCORD_TOKEN"])
+```
+
+Use `AsyncDiscordBots` and `await` the methods inside a running event loop. The
+synchronous `DiscordBots` client is appropriate for scripts and worker threads,
+not for blocking a discord.py event loop.
+
+## Webhooks
+
+The SDK provides a raw handler plus framework adapters.
+
+```python title="webhook_fastapi.py"
+import os
+
+from fastapi import FastAPI
+
+from discordbots.webhooks.fastapi import mount_fastapi_webhook
+
+app = FastAPI()
+
+mount_fastapi_webhook(
+    app,
+    path="/webhooks/discordbots",
+    secret=os.environ["DISCORDBOTS_WEBHOOK_SECRET"],
+    require_timestamp=True,
+    allow_authorization_fallback=False,
+)
+```
+
+Register listeners directly when you need them:
+
+```python title="webhook_listeners.py"
+import os
+
+from discordbots import WebhookHandler
+
+handler = WebhookHandler(
+    os.environ["DISCORDBOTS_WEBHOOK_SECRET"],
+    require_timestamp=True,
+    allow_authorization_fallback=False,
+)
+
+
+@handler.on("botVote")
+async def on_bot_vote(payload, context) -> None:
+    print(payload.vote.id, payload.user.discord_id, context.delivery_id)
+
+
+@handler.on("serverVote")
+async def on_server_vote(payload, context) -> None:
+    print(payload.server.guild_id, payload.vote.id)
+
+
+@handler.on("test")
+async def on_test(payload, context) -> None:
+    print(payload.message)
+```
+
+Framework helpers:
+
+| Import | Helper |
+| --- | --- |
+| `discordbots.webhooks.fastapi` | `mount_fastapi_webhook`, `create_fastapi_handler` |
+| `discordbots.webhooks.flask` | `create_flask_view` |
+| `discordbots.webhooks.aiohttp` | `create_aiohttp_handler` |
+
+## Errors
+
+```python title="errors.py"
+from discordbots import (
+    DiscordBotsApiError,
+    DiscordBotsError,
+    RateLimitError,
+)
+
+try:
+    pass  # sdk.post_stats(...)
+except RateLimitError as error:
+    print(error.status, error.rate_limit)
+except DiscordBotsApiError as error:
+    print(error.status, error.path, error.message)
+except DiscordBotsError as error:
+    print(error.code, error.message)
+```
+
+| Class | Meaning |
+| --- | --- |
+| `DiscordBotsError` | Base SDK or validation error. |
+| `DiscordBotsApiError` | Non-2xx API response with `status`, `path`, `body`, and optional `rate_limit`. |
+| `RateLimitError` | HTTP 429 with rate-limit metadata. |
+| `WebhookVerificationError` | Webhook signature, timestamp, or payload failure. |
+
+## Limits and defaults
+
+| Behavior | Value |
+| --- | --- |
+| Default API base | `https://api.discordbots.in/api/v1` |
+| Default monitor base | `https://bot-monitor.discordbots.in/api/v1` |
+| Default timeout | 10 seconds |
+| Auth header | Bearer by default |
+| Heartbeat default | 60 seconds |
+| Heartbeat minimum | 20 seconds |
+| Auto-post default | 60 seconds |
+| Auto-post minimum | 60 seconds |
+| Vote ID validation | 17–20 digits |

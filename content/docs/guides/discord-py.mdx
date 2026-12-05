@@ -1,0 +1,139 @@
+﻿---
+title: discord.py integration
+description: Post stats, sync commands, and start a heartbeat from a discord.py bot.
+---
+
+This guide uses the official `discordbots-sdk` Python client with `discord.py`.
+
+## Prerequisites
+
+- Python 3.9+
+- A published Discord bot on DiscordBots.in
+- A bot API key stored as `DISCORDBOTS_API_KEY`
+- A Discord bot token stored as `DISCORD_TOKEN`
+
+```bash
+pip install discordbots-sdk discord.py
+```
+
+## Minimal setup
+
+```python title="bot.py"
+import os
+
+import discord
+from discord.ext import commands
+
+from discordbots import AsyncDiscordBots
+
+intents = discord.Intents.default()
+bot = commands.Bot(command_prefix="!", intents=intents)
+
+sdk = AsyncDiscordBots(
+    api_key=os.environ["DISCORDBOTS_API_KEY"],
+    client=bot,
+)
+
+
+@bot.event
+async def on_ready() -> None:
+    print(f"Logged in as {bot.user}")
+
+    stats = await sdk.post_stats(bot)
+    print(f"Posted {stats.server_count} servers")
+
+    synced = await sdk.sync_commands(bot)
+    print(f"Synced {synced.count} commands")
+
+    sdk.start_heartbeat(
+        on_heartbeat=lambda result: print(f"Heartbeat: {result.status}"),
+        on_error=lambda error: print(f"Heartbeat failed: {error}"),
+    )
+
+
+bot.run(os.environ["DISCORD_TOKEN"])
+```
+
+`AsyncDiscordBots` should be used inside a `discord.py` event loop. The
+synchronous `DiscordBots` client is for scripts and worker threads.
+
+## Automatic stat posting
+
+```python title="auto_post.py"
+import os
+
+import discord
+from discord.ext import commands
+
+from discordbots import AsyncDiscordBots
+
+intents = discord.Intents.default()
+bot = commands.Bot(command_prefix="!", intents=intents)
+
+sdk = AsyncDiscordBots(
+    api_key=os.environ["DISCORDBOTS_API_KEY"],
+    client=bot,
+)
+
+
+@bot.event
+async def setup_hook() -> None:
+    sdk.auto_post(
+        interval_seconds=60,
+        post_on_start=True,
+        on_posted=lambda result, stats: print(f"Posted {result.server_count}"),
+        on_error=lambda error: print(f"Auto-post failed: {error}"),
+    )
+
+
+bot.run(os.environ["DISCORD_TOKEN"])
+```
+
+Notes:
+
+- The default interval is 60 seconds and the minimum is 60 seconds.
+- The auto-poster waits until the bot is ready.
+- It only posts when the count changes.
+
+## Vote command example
+
+```python title="vote_command.py"
+import os
+
+import discord
+from discord.ext import commands
+
+from discordbots import AsyncDiscordBots
+
+intents = discord.Intents.default()
+bot = commands.Bot(command_prefix="!", intents=intents)
+sdk = AsyncDiscordBots(api_key=os.environ["DISCORDBOTS_API_KEY"])
+
+
+@bot.command(name="voted")
+async def voted(ctx: commands.Context[commands.Bot]) -> None:
+    try:
+        vote = await sdk.check_vote(str(ctx.author.id))
+    except Exception:
+        await ctx.send("I could not check your vote right now.")
+        return
+
+    if vote.has_voted:
+        weight = vote.vote_weight or 1
+        await ctx.send(f"Thanks for voting. Your vote weight is {weight}.")
+    else:
+        await ctx.send("You do not have an active vote right now.")
+
+
+bot.run(os.environ["DISCORD_TOKEN"])
+```
+
+For production reward delivery, prefer a webhook so the reward is granted at vote
+time. Use the vote check as a fallback or reconciliation path.
+
+## What to avoid
+
+- Do not call the synchronous `DiscordBots` client from inside a running event
+  loop.
+- Do not expose `DISCORDBOTS_API_KEY` in client-side code.
+- Do not post stats more often than the 30/minute stats limit allows.

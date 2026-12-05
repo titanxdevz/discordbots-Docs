@@ -1,0 +1,4 @@
+{
+  "title": "Bot API",
+  "pages": ["get-profile", "sync-commands", "check-vote", "post-stats", "heartbeat"]
+}

@@ -1,0 +1,209 @@
+---
+title: Errors and rate limits
+description: Status codes, the current error envelope, 429 headers, and retry strategies.
+---
+
+## Error envelope
+
+The rendered docs and live API use a flat envelope with a machine-readable
+`error` string and a human-readable `message`:
+
+```json
+{
+  "success": false,
+  "error": "UNAUTHORIZED",
+  "message": "Invalid API key. Please check your bot API key or generate a new one in the dashboard."
+}
+```
+
+Always check `success` and the HTTP status. Do not parse the message text to
+decide what happened.
+
+<Callout type="warn" title="Older envelope">
+The older Markdown reference shows `error` as an object:
+`{ "code": "...", "message": "...", "details": null }`. The live API and the
+rendered docs return a string. The official SDKs handle both shapes, but new
+integrations should read `error` as a string and `message` as the top-level
+message.
+</Callout>
+
+## Status codes
+
+| Status | Error code | Meaning |
+| --- | --- | --- |
+| `200 OK` | — | Request succeeded. Data is in `data`. |
+| `201 Created` | — | Resource created, or commands synchronized. |
+| `400 Bad Request` | `BAD_REQUEST` | Malformed JSON, missing required field, or invalid Discord snowflake. |
+| `401 Unauthorized` | `UNAUTHORIZED` | Missing, invalid, or revoked key. |
+| `403 Forbidden` | `FORBIDDEN` | Key belongs to a different listing or wrong scope. |
+| `404 Not Found` | `NOT_FOUND` | Bot, server, user, or route does not exist. |
+| `409 Conflict` | `CONFLICT` | Conflict with current resource state. |
+| `429 Too Many Requests` | `TOO_MANY_REQUESTS` | Rate limit exceeded. Read `Retry-After`. |
+| `500 Server Error` | `INTERNAL_SERVER_ERROR` | Unexpected server exception. |
+
+Live examples:
+
+```json
+{
+  "success": false,
+  "error": "NOT_FOUND",
+  "message": "Bot not found"
+}
+```
+
+```json
+{
+  "success": false,
+  "error": "NOT_FOUND",
+  "message": "Route not found: DELETE /api/v1/bots"
+}
+```
+
+## Rate limits
+
+| Scope | Limit |
+| --- | --- |
+| Default authenticated API | 60 requests/minute per key |
+| Bot stats (`POST /api/v1/bots/stats`) | 30 requests/minute per key |
+| Command sync (`PUT /api/v1/bots/commands`) | 30 requests/minute per key |
+| Server stats (`POST /api/v1/servers/stats`) | 30 requests/minute per key |
+| Heartbeat | 3 requests/minute per key, 100 requests/minute per IP |
+
+<Callout type="warn" title="Stats limit discrepancy">
+The older Markdown reference says 60 requests/minute for bot stats; the rendered
+docs and the Go SDK README say 30. Plan for 30. The same rendered docs apply
+30/minute to command sync.
+</Callout>
+
+Rate limiting is keyed by the API key, not by the request source IP, except for
+the heartbeat's separate per-IP limit.
+
+## 429 response
+
+```http
+HTTP/1.1 429 Too Many Requests
+Retry-After: 60
+X-RateLimit-Limit: 60
+X-RateLimit-Remaining: 0
+X-RateLimit-Reset: 1765000000
+```
+
+| Header | Meaning |
+| --- | --- |
+| `Retry-After` | Seconds to wait before retrying. |
+| `X-RateLimit-Limit` | Limit for the current window. |
+| `X-RateLimit-Remaining` | Requests left in the window. |
+| `X-RateLimit-Reset` | Reset timestamp for the window. |
+
+## Handling 429
+
+<Tabs items={['JavaScript', 'Python', 'Go']}>
+  <Tab value="JavaScript">
+    ```ts title="request.ts"
+    export async function discordBotsRequest(
+      url: string,
+      init: RequestInit,
+    ): Promise<unknown> {
+      const response = await fetch(url, init);
+
+      if (response.status === 429) {
+        const retryAfter = Number(response.headers.get('retry-after') ?? '60');
+        throw new Error(`rate limited; retry after ${retryAfter}s`);
+      }
+
+      const body = (await response.json()) as {
+        success?: boolean;
+        error?: string;
+        message?: string;
+      };
+
+      if (!response.ok || body.success === false) {
+        throw new Error(body.message ?? body.error ?? `HTTP ${response.status}`);
+      }
+
+      return body;
+    }
+    ```
+  </Tab>
+  <Tab value="Python">
+    ```python title="request.py"
+    import httpx
+
+
+    def discordbots_request(url: str, headers: dict[str, str]) -> dict:
+        response = httpx.get(url, headers=headers, timeout=10)
+
+        if response.status_code == 429:
+            retry_after = int(response.headers.get("retry-after", "60"))
+            raise RuntimeError(f"rate limited; retry after {retry_after}s")
+
+        body = response.json()
+        if response.is_error or body.get("success") is False:
+            raise RuntimeError(body.get("message") or body.get("error") or response.status_code)
+
+        return body
+    ```
+  </Tab>
+  <Tab value="Go">
+    ```go title="main.go"
+    package main
+
+    import (
+    	"context"
+    	"errors"
+    	"log"
+    	"os"
+
+    	"github.com/discordbots-in/golang-sdk"
+    )
+
+    func main() {
+    	client, err := discordbots.NewBotClient(discordbots.Config{
+    		APIKey: os.Getenv("DISCORDBOTS_BOT_API_KEY"),
+    	})
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+
+    	_, err = client.CheckVote(context.Background(), "123456789012345678")
+    	if err != nil {
+    		var apiErr *discordbots.APIError
+    		if errors.As(err, &apiErr) && apiErr.IsRateLimited() {
+    			wait, ok := apiErr.RetryAfterDuration()
+    			log.Printf("rate limited; retry in %s (known=%t)", wait, ok)
+    			return
+    		}
+    		log.Fatal(err)
+    	}
+    }
+    ```
+  </Tab>
+</Tabs>
+
+## Retry strategy
+
+- Honor `Retry-After` exactly. Do not retry immediately.
+- Add jitter so multiple shards do not retry in the same second.
+- Retry `429`, `500`, and network failures with exponential backoff.
+- Do not retry `400`, `401`, `403`, or `404` without fixing the request or key.
+- Cap retries. A stats update is idempotent; a reward grant is not, so use an
+  idempotency record before retrying a webhook-driven reward.
+
+## Heartbeat errors
+
+The monitor uses a different error shape:
+
+```json
+{ "error": "apiKey is required" }
+```
+
+```json
+{ "error": "invalid apiKey" }
+```
+
+- `401` means the key is missing or invalid.
+- `429` means the 3/minute per-key or 100/minute per-IP limit was exceeded.
+- `GET` on the heartbeat route returns `405 Method Not Allowed`.
+
+Use `POST` and send the key in `X-API-Key`, `Authorization: Bearer`, or the JSON
+body field `apiKey`.

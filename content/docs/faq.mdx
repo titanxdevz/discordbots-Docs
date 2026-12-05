@@ -1,0 +1,110 @@
+---
+title: FAQ and support
+description: Common questions about listings, voting, API keys, webhooks, and where to get help.
+---
+
+## Product questions
+
+### What is DiscordBots?
+
+DiscordBots is a free Discord bot list and Discord server list by HeavenCloud.
+You can search, compare, and vote for bots and servers, and invite them to your
+own server in one click.
+
+### Is DiscordBots a top.gg alternative?
+
+Yes. Bots and servers are ranked by community votes, each listing has its own
+page, and developers can list their bot for free. DiscordBots is an independent
+site and is not affiliated with top.gg or Discord.
+
+### How do I add my Discord bot or server?
+
+Log in with Discord, select **Add**, and fill in your bot or server details.
+Listings are reviewed and then appear in search and in their categories.
+
+### How does voting work?
+
+Logged-in users can vote for a bot or server once every 12 hours. Votes decide
+the rankings on the home page, category pages, and the trending list. See the
+[vote system](/docs/voting).
+
+### Where can I get support?
+
+Join the official Discord server at
+[discord.gg/bothub](https://discord.gg/bothub) to get support, submit a ticket,
+or connect with the community.
+
+## API questions
+
+### Where do I generate an API key?
+
+Open `/account`, select your bot or server listing, open **API Keys &
+Webhooks**, and select **Generate API Key**. The direct route is
+`/account/listings/<id>?tab=developer`.
+
+### Why does my request return 401?
+
+The key is missing, malformed, or no longer valid. Send either
+`Authorization: Bearer <key>` or `x-api-key: <key>`. Do not include the angle
+brackets shown in examples. Confirm you copied the whole key.
+
+### Why does my request return 403?
+
+The key is valid but belongs to a different listing or the wrong route family.
+Use a bot key for `/api/v1/bots/*` and a server key for `/api/v1/servers/*`.
+
+### Why does my request return 404?
+
+The listing, user, or route does not exist. Check the Discord ID and the HTTP
+method. For example, `DELETE /api/v1/bots` is not a route and returns
+`NOT_FOUND`.
+
+### Why does my request return 429?
+
+The per-key rate limit was exceeded. Read `Retry-After` and wait. The default is
+60 requests/minute; stats and command sync are 30/minute; heartbeat is 3/minute
+per key. See [errors and rate limits](/docs/errors).
+
+### Do public requests need a key?
+
+No. `GET /bots`, `/bots/:id`, `/servers`, `/servers/:id`, and `/categories` on
+`https://api.discordbots.in` are public. Do not attach a secret key to public
+requests.
+
+### Why does my webhook signature fail?
+
+The signature is computed over the exact raw request body. If a framework
+parses JSON first and you re-serialize it, key ordering or whitespace changes
+and the HMAC no longer matches. Capture the raw body, compute
+HMAC-SHA256 with the webhook secret, and compare in constant time. See
+[webhook security](/docs/webhooks/security).
+
+### Does the API have an OpenAPI specification?
+
+No. `openapi.json` and `openapi.yaml` returned 404 on both the site and API host
+on 2026-12-05. The API reference is built from the published docs, live public
+responses, and SDK source.
+
+### Which SDK should I use?
+
+- JavaScript or TypeScript bot: `@discordbots/sdk`
+- Python bot: `discordbots-sdk`
+- Go bot or server: `github.com/discordbots-in/golang-sdk`
+
+See the [SDK overview](/docs/sdks) for the feature matrix.
+
+### The JavaScript public directory client returns nothing. Why?
+
+The published `@discordbots/sdk@1.0.8` public client defaults to
+`https://discordbots.in/api`, which returned 404 during verification, and it
+normalizes a different response envelope than the live public API. Use the raw
+public endpoints at `https://api.discordbots.in/bots|servers|categories` until
+the client is updated. See [JavaScript SDK](/docs/sdks/javascript).
+
+## Need help?
+
+Join the Discord server: [discord.gg/bothub](https://discord.gg/bothub).
+
+When asking for API help, include the endpoint, HTTP method, status code, and
+the response body with secrets removed. Never paste a live API key or webhook
+secret.

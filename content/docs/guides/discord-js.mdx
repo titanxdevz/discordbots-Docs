@@ -1,0 +1,167 @@
+﻿---
+title: discord.js integration
+description: Post stats, sync commands, and start a heartbeat from a discord.js bot.
+---
+
+This guide uses the official `@discordbots/sdk` JavaScript client with
+`discord.js`.
+
+## Prerequisites
+
+- Node.js 18+
+- A published Discord bot on DiscordBots.in
+- A bot API key stored as `DISCORDBOTS_API_KEY`
+- A Discord bot token stored as `DISCORD_TOKEN`
+
+```bash
+npm install @discordbots/sdk discord.js
+```
+
+## Minimal setup
+
+```ts title="bot.ts"
+import { Client, GatewayIntentBits } from 'discord.js';
+import { DiscordBots } from '@discordbots/sdk';
+
+const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+
+const sdk = new DiscordBots({
+  apiKey: process.env.DISCORDBOTS_API_KEY!,
+  client,
+});
+
+client.once('clientReady', async () => {
+  console.log(`Logged in as ${client.user?.tag ?? 'unknown bot'}`);
+
+  // Post current stats once.
+  const stats = await sdk.postStats(client);
+  console.log(`Posted ${stats.serverCount} servers`);
+
+  // Sync application commands to the DiscordBots.in listing.
+  const synced = await sdk.syncCommands(client);
+  console.log(`Synced ${synced.count} commands`);
+});
+
+await client.login(process.env.DISCORD_TOKEN);
+```
+
+## Automatic stat posting
+
+The SDK can watch a `discord.js` client and post when server or shard counts
+change.
+
+```ts title="auto-post.ts"
+import { Client, GatewayIntentBits } from 'discord.js';
+import { DiscordBots } from '@discordbots/sdk';
+
+const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+const sdk = new DiscordBots({
+  apiKey: process.env.DISCORDBOTS_API_KEY!,
+  client,
+});
+
+const poster = sdk.autoPost({
+  intervalMs: 60_000,
+  postOnStart: true,
+  onPosted: (result) => {
+    console.log(`Updated listing: ${result.serverCount} servers`);
+  },
+  onError: (error) => {
+    console.error('Failed to post stats', error);
+  },
+});
+
+process.on('SIGINT', () => {
+  poster.stop();
+  void client.destroy();
+  process.exit(0);
+});
+
+await client.login(process.env.DISCORD_TOKEN);
+```
+
+Notes:
+
+- The default interval is 60 seconds and the minimum is 60 seconds.
+- The auto-poster waits for `clientReady` when the client is not ready.
+- It only posts when the count changes.
+
+## Heartbeat
+
+```ts title="heartbeat.ts"
+import { Client, GatewayIntentBits } from 'discord.js';
+import { DiscordBots } from '@discordbots/sdk';
+
+const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+const sdk = new DiscordBots({
+  apiKey: process.env.DISCORDBOTS_API_KEY!,
+});
+
+const heartbeat = sdk.startHeartbeat({
+  intervalMs: 60_000,
+  sendOnStart: true,
+  onHeartbeat: (result) => {
+    console.log(`Heartbeat: ${result.status}`);
+  },
+  onError: (error) => {
+    console.error('Heartbeat failed', error);
+  },
+});
+
+client.once('clientReady', () => {
+  console.log('Bot is ready');
+});
+
+await client.login(process.env.DISCORD_TOKEN);
+```
+
+The monitor expects a heartbeat every minute. The SDK clamps the interval to at
+least 25 seconds.
+
+## Vote command example
+
+```ts title="vote-command.ts"
+import { Client, GatewayIntentBits, Events } from 'discord.js';
+import { DiscordBots } from '@discordbots/sdk';
+
+const client = new Client({
+  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages],
+});
+
+const sdk = new DiscordBots({
+  apiKey: process.env.DISCORDBOTS_API_KEY!,
+});
+
+client.on(Events.MessageCreate, async (message) => {
+  if (message.author.bot || message.content !== '!voted') {
+    return;
+  }
+
+  try {
+    const vote = await sdk.checkVote(message.author.id);
+    if (vote.hasVoted) {
+      await message.reply(
+        `Thanks for voting. Your vote weight is ${vote.voteWeight ?? 1}.`,
+      );
+      return;
+    }
+
+    await message.reply('You do not have an active vote right now.');
+  } catch (error) {
+    await message.reply('I could not check your vote right now.');
+    console.error(error);
+  }
+});
+
+await client.login(process.env.DISCORD_TOKEN);
+```
+
+For production reward delivery, prefer a webhook so the reward is granted at vote
+time. Use the vote check as a fallback or reconciliation path.
+
+## What to avoid
+
+- Do not expose `DISCORDBOTS_API_KEY` in browser code.
+- Do not post stats on every Discord event; the API rate limit is 30/minute for
+  stats.
+- Do not hard-code bot IDs or tokens in source files.

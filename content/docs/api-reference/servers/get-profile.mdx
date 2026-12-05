@@ -1,0 +1,86 @@
+﻿---
+title: Get server profile
+description: Fetch the authenticated server profile and vote totals.
+---
+
+`GET /api/v1/servers` returns the server bound to the authenticated key. It also
+accepts a server ID or guild ID path segment.
+
+## Endpoints
+
+```http
+GET https://api.discordbots.in/api/v1/servers
+GET https://api.discordbots.in/api/v1/servers/:idOrGuildId
+```
+
+Aliases:
+
+- `GET /api/v1/servers/stats`
+- `GET /api/v1/servers/profile`
+- `GET /api/servers/...` (unversioned alias)
+
+## Authentication
+
+- `Authorization: Bearer <srv_sec_...>`
+- or `x-api-key: <srv_sec_...>`
+
+## Response
+
+```json title="200 OK"
+{
+  "success": true,
+  "data": {
+    "server": {
+      "id": "srv_88291a",
+      "guildId": "123456789012345678",
+      "name": "Developers Hub",
+      "icon": "a_1234567890abcdef",
+      "iconUrl": "https://cdn.discordapp.com/icons/123456789012345678/a_1234567890abcdef.gif?size=256",
+      "banner": "https://cdn.discordapp.com/banners/...",
+      "bannerUrl": "https://cdn.discordapp.com/banners/...",
+      "shortDesc": "The friendliest community for software engineers and designers.",
+      "longDesc": "Detailed community description...",
+      "inviteUrl": "https://discord.gg/devhub",
+      "vanity": "devhub",
+      "memberCount": 4200,
+      "onlineCount": 1150,
+      "isApproved": true,
+      "isPartner": true,
+      "isFeatured": false,
+      "owner": {
+        "id": "usr_owner1",
+        "name": "ServerOwner",
+        "discordId": "123456789012345678",
+        "avatar": "https://cdn.discordapp.com/avatars/..."
+      },
+      "categories": [
+        { "id": "cat_dev", "name": "Development", "slug": "development" }
+      ]
+    },
+    "votes": {
+      "total": 210,
+      "weekly": 38,
+      "monthly": 120,
+      "today": 5
+    }
+  },
+  "message": "Server profile and votes retrieved successfully."
+}
+```
+
+The response shape above is from the published rendered docs.
+
+## Errors
+
+| Status | When |
+| --- | --- |
+| `401 UNAUTHORIZED` | Missing or invalid server key. |
+| `403 FORBIDDEN` | The key belongs to a different listing. |
+| `404 NOT_FOUND` | Server not found. |
+| `429 TOO_MANY_REQUESTS` | Rate limit exceeded. |
+
+## Notes
+
+- Rate limit is 60 requests/minute per key.
+- The Go SDK has a server client. The JavaScript and Python SDKs do not expose
+  this endpoint; use raw HTTP.

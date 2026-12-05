@@ -1,0 +1,96 @@
+﻿---
+title: Sync bot commands
+description: Register or replace the slash commands shown on a bot listing.
+---
+
+`PUT /api/v1/bots/commands` publishes the command list shown on your bot
+listing. `POST` is also accepted.
+
+## Endpoints
+
+```http
+PUT https://api.discordbots.in/api/v1/bots/commands
+PUT https://api.discordbots.in/api/v1/bots/:idOrClientId/commands
+```
+
+Aliases:
+
+- `POST .../commands`
+- `PUT|POST /api/bots/.../commands`
+
+## Authentication
+
+- `Authorization: Bearer <bot_api_key>`
+- or `x-api-key: <bot_api_key>`
+
+## Request body
+
+Send a JSON array of command objects.
+
+```json title="Request body"
+[
+  {
+    "name": "play",
+    "description": "Plays a track or playlist from supported sources",
+    "category": "Music",
+    "usage": "/play <query_or_url>"
+  },
+  {
+    "name": "skip",
+    "description": "Skips the currently playing song",
+    "category": "Music"
+  },
+  {
+    "name": "queue",
+    "description": "Displays the upcoming tracks in queue",
+    "category": "Music"
+  }
+]
+```
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `name` | string | Yes | Command name. |
+| `description` | string | Yes | Human-readable description. |
+| `category` | string | No | Optional grouping. |
+| `usage` | string | No | Optional usage string. |
+
+## Response
+
+```json title="200 OK"
+{
+  "success": true,
+  "data": {
+    "botId": "bot_99182a",
+    "clientId": "932627636079976489",
+    "count": 3,
+    "updatedAt": "2026-11-15T12:00:00.000Z",
+    "commands": [
+      {
+        "name": "play",
+        "description": "Plays a track or playlist from supported sources",
+        "category": "Music",
+        "usage": "/play <query_or_url>"
+      }
+    ]
+  },
+  "message": "Successfully saved 3 commands."
+}
+```
+
+## Errors
+
+| Status | When |
+| --- | --- |
+| `400 BAD_REQUEST` | Body is missing, malformed, or has invalid command fields. |
+| `401 UNAUTHORIZED` | Missing or invalid bot key. |
+| `403 FORBIDDEN` | The key belongs to a different listing. |
+| `429 TOO_MANY_REQUESTS` | Rate limit exceeded. |
+
+## Notes
+
+- Rate limit is 30 requests/minute per key.
+- Syncing replaces the command list for the listing. Send the full set of
+  commands you want displayed.
+- The JavaScript and Python SDKs can derive commands from a Discord client and
+  then call this endpoint.

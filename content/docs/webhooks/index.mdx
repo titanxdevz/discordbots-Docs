@@ -1,0 +1,180 @@
+---
+title: Webhooks
+description: Receive signed vote and test deliveries from DiscordBots.in.
+---
+
+Webhooks let your bot react when a user votes, instead of polling the vote check
+endpoint. DiscordBots.in sends an HTTPS `POST` to the URL registered on your
+listing, signs the raw body with your webhook secret, and expects a fast `2xx`
+response.
+
+## Register a webhook
+
+<Steps>
+  <Step>
+    Open `/account` and select the bot or server listing.
+  </Step>
+  <Step>
+    Open the **API Keys & Webhooks** tab
+    (`/account/listings/<id>?tab=developer`).
+  </Step>
+  <Step>
+    Add your HTTPS endpoint URL and generate or copy the webhook secret.
+  </Step>
+  <Step>
+    Store the secret as `DISCORDBOTS_WEBHOOK_SECRET` on the server that receives
+    deliveries.
+  </Step>
+  <Step>
+    Send a test delivery from the dashboard and confirm your receiver returns
+    `2xx`.
+  </Step>
+</Steps>
+
+<Callout type="warn" title="Use HTTPS">
+The webhook endpoint must be reachable over HTTPS. Do not accept webhook
+deliveries over plain HTTP, and do not put the webhook secret in a query string.
+</Callout>
+
+## Delivery headers
+
+| Header | Value |
+| --- | --- |
+| `X-Webhook-Signature-256` | Lowercase hex HMAC-SHA256 of the raw request body. May include a `sha256=` prefix from some senders; the official SDKs accept both. |
+| `X-Webhook-Timestamp` | ISO 8601 UTC timestamp. Reject deliveries outside a five-minute window. |
+| `X-Webhook-Event` | Event name header read by the official SDKs. |
+| `X-Webhook-Delivery` | Delivery identifier read by the official SDKs and exposed by the Go verifier. |
+| `Authorization` | Plain webhook secret, used as a fallback when no signature header is present. |
+| `Content-Type` | `application/json`. |
+
+The signature covers the **raw UTF-8 body**. Compute the HMAC before any JSON
+parser or framework middleware changes the body.
+
+```text
+expected = HMAC-SHA256(key = webhook_secret, message = raw_request_body)
+```
+
+<Callout type="warn" title="Signature beats fallback">
+The official JavaScript and Go handlers reject a request that has an invalid
+`X-Webhook-Signature-256` even if `Authorization` contains the correct secret.
+Treat the signature as authoritative. Use the plain `Authorization` fallback
+only for compatibility with senders that do not sign.
+</Callout>
+
+## Event model
+
+Two platform event names are documented:
+
+| `event` | `type` | Meaning |
+| --- | --- | --- |
+| `VOTE` | `BOT_VOTE` | A user voted for a bot. |
+| `VOTE` | `SERVER_VOTE` | A user voted for a server. |
+| `TEST` | `BOT_TEST` | A dashboard test delivery for a bot. |
+| `TEST` | `SERVER_TEST` | A dashboard test delivery for a server. |
+
+The SDK listener names are lower camel case (`botVote`, `serverVote`, `test`,
+`vote`, `any`) and are not the same strings as the raw `event` field. See
+[webhook events](/docs/webhooks/events) for full payloads.
+
+## Verify before parsing
+
+<Tabs items={['JavaScript', 'Python', 'Go']}>
+  <Tab value="JavaScript">
+    ```ts title="app/api/webhooks/discordbots/route.ts"
+    import { WebhookHandler } from '@discordbots/sdk/webhook';
+
+    const webhook = new WebhookHandler({
+      secret: process.env.DISCORDBOTS_WEBHOOK_SECRET!,
+      requireTimestamp: true,
+    });
+
+    webhook.on('botVote', async (payload) => {
+      console.log('bot vote', payload.vote.id, payload.user.discordId);
+    });
+
+    webhook.on('serverVote', async (payload) => {
+      console.log('server vote', payload.server.guildId, payload.user.discordId);
+    });
+
+    export async function POST(request: Request): Promise<Response> {
+      return webhook.handleWebRequest(request);
+    }
+    ```
+  </Tab>
+  <Tab value="Python">
+    ```python title="main.py"
+    import os
+
+    from fastapi import FastAPI
+
+    from discordbots.webhooks.fastapi import mount_fastapi_webhook
+
+    app = FastAPI()
+
+    mount_fastapi_webhook(
+        app,
+        path="/webhooks/discordbots",
+        secret=os.environ["DISCORDBOTS_WEBHOOK_SECRET"],
+    )
+    ```
+  </Tab>
+  <Tab value="Go">
+    ```go title="main.go"
+    package main
+
+    import (
+    	"context"
+    	"log"
+    	"net/http"
+    	"os"
+
+    	"github.com/discordbots-in/golang-sdk/webhook"
+    )
+
+    func main() {
+    	verifier := webhook.Verifier{
+    		Secret:           os.Getenv("DISCORDBOTS_WEBHOOK_SECRET"),
+    		RequireSignature: true,
+    		RequireTimestamp: true,
+    	}
+
+    	mux := http.NewServeMux()
+    	mux.Handle("/webhooks/discordbots", verifier.Handler(
+    		func(_ context.Context, delivery webhook.Delivery) error {
+    			event, err := delivery.ParseEvent()
+    			if err != nil {
+    				return err
+    			}
+    			log.Printf("delivery %s event %s", delivery.DeliveryID, event.Event)
+    			return nil
+    		},
+    	))
+
+    	log.Fatal(http.ListenAndServe(":3000", mux))
+    }
+    ```
+  </Tab>
+</Tabs>
+
+## What to return
+
+- Return `200` (or any `2xx`) after the delivery is authenticated and recorded.
+- Do not wait for slow Discord API calls before replying. Verify, enqueue the
+  work, and return.
+- Return `4xx` for invalid signatures, timestamps, or payloads.
+- Return `5xx` when your receiver cannot accept the delivery.
+
+The platform's retry schedule and timeout are not documented. Do not assume a
+failed delivery will be retried; make processing idempotent anyway. The vote ID
+and the `X-Webhook-Delivery` header are the best available idempotency keys.
+
+## SDK support
+
+| SDK | Support |
+| --- | --- |
+| JavaScript | `WebhookHandler`, `createWebhookHandler`, standalone `Request`/`Response`, Express middleware, Fastify plugin |
+| Python | `WebhookHandler`, raw sync/async handling, FastAPI, Flask, aiohttp |
+| Go | `webhook.Verifier`, `Verifier.Handler`, raw `Verify` |
+
+Continue with [event payloads](/docs/webhooks/events) and the
+[security checklist](/docs/webhooks/security).

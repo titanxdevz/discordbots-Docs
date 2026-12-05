@@ -1,0 +1,134 @@
+﻿---
+title: List public servers
+description: Browse the public server directory without an API key.
+---
+
+`GET https://api.discordbots.in/servers` returns the public server directory. No
+authentication is required.
+
+## Request
+
+```http
+GET /servers?page=1&limit=20&sort=votes&category=gaming HTTP/1.1
+Host: api.discordbots.in
+Accept: application/json
+```
+
+### Query parameters
+
+| Parameter | Type | Notes |
+| --- | --- | --- |
+| `page` | integer | Page number. Default observed as `1`. |
+| `limit` | integer | Page size. Default observed as `20`. Values above 100 were clamped in live probes. |
+| `category` | string | Category slug. |
+| `sort` | string | Observed values: `votes`, `members`, `newest`. |
+
+## Response
+
+```json title="200 OK"
+{
+  "success": true,
+  "data": [
+    {
+      "id": "b8fe2c8d-d03d-486a-9a63-7e032099d930",
+      "guildId": "1452042795970728039",
+      "name": "Bot-Hub",
+      "icon": "servers/1452042795970728039.png",
+      "banner": "server-banners/1452042795970728039.png",
+      "shortDesc": "Join the DiscordBots.in Discord Server!",
+      "inviteUrl": "https://discord.gg/bothub",
+      "vanity": "bot-hub-34d4km",
+      "memberCount": 133,
+      "onlineCount": 39,
+      "votesCount": 22,
+      "weeklyVotes": 0,
+      "isFeatured": false,
+      "isPartner": false,
+      "createdAt": "2025-12-20T22:41:48.204Z",
+      "iconUrl": "https://cdn.discordbots.in/servers/1452042795970728039.png",
+      "bannerUrl": "https://cdn.discordbots.in/server-banners/1452042795970728039.png",
+      "categories": [
+        { "name": "Community", "slug": "community", "icon": "users" }
+      ]
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "limit": 1,
+    "total": 10,
+    "totalPages": 10,
+    "hasNextPage": true,
+    "hasPrevPage": false
+  }
+}
+```
+
+The `data` item shape above is from a live response on 2026-12-05.
+
+## Get a public server
+
+`GET https://api.discordbots.in/servers/:idOrGuildId` returns one server. The
+path segment can be the internal UUID or the Discord guild ID.
+
+```http
+GET /servers/1452042795970728039 HTTP/1.1
+Host: api.discordbots.in
+Accept: application/json
+```
+
+```json title="200 OK"
+{
+  "success": true,
+  "data": {
+    "id": "b8fe2c8d-d03d-486a-9a63-7e032099d930",
+    "guildId": "1452042795970728039",
+    "name": "Bot-Hub",
+    "icon": "servers/1452042795970728039.png",
+    "banner": "server-banners/1452042795970728039.png",
+    "shortDesc": "Join the DiscordBots.in Discord Server!",
+    "longDesc": "...",
+    "inviteUrl": "https://discord.gg/bothub",
+    "vanity": "bot-hub-34d4km",
+    "memberCount": 133,
+    "onlineCount": 39,
+    "votesCount": 22,
+    "weeklyVotes": 0,
+    "monthlyVotes": 2,
+    "status": "APPROVED",
+    "isApproved": true,
+    "isPublic": true,
+    "isFeatured": false,
+    "isPartner": false,
+    "createdAt": "2025-12-20T22:41:48.204Z",
+    "updatedAt": "2026-12-04T18:09:56.026Z",
+    "websiteUrl": null,
+    "donateUrl": null,
+    "language": "en",
+    "owner": {
+      "id": "585c4069-4d08-4596-8e14-4e0d9b7d670c",
+      "name": "harshsurana",
+      "avatar": "https://cdn.discordapp.com/avatars/...",
+      "discordId": "819180022439772190"
+    },
+    "iconUrl": "https://cdn.discordbots.in/servers/1452042795970728039.png",
+    "bannerUrl": "https://cdn.discordbots.in/server-banners/1452042795970728039.png",
+    "socials": [],
+    "categories": [
+      { "name": "Community", "slug": "community", "icon": "users" }
+    ],
+    "reviews": { "count": 0, "averageStars": 0 }
+  }
+}
+```
+
+## Errors
+
+Unknown server:
+
+```json title="404 Not Found"
+{
+  "success": false,
+  "error": "NOT_FOUND",
+  "message": "Server not found"
+}
+```

@@ -1,0 +1,316 @@
+---
+title: Webhook security
+description: A production checklist for authenticating, replay-proofing, and processing DiscordBots.in webhooks.
+---
+
+A webhook endpoint is a public write endpoint. Anyone can send a request to it,
+so the endpoint must prove the request came from DiscordBots.in before granting a
+vote reward or changing state.
+
+This page is the required security baseline for a production receiver.
+
+## 1. Verify the raw body
+
+Compute HMAC-SHA256 over the exact bytes sent by DiscordBots.in. Do not parse
+JSON, then re-serialize it, then compute the HMAC. Key ordering, whitespace, and
+number formatting can all change and invalidate the signature.
+
+Framework rules:
+
+- **Express:** mount `express.raw({ type: 'application/json' })` on the webhook
+  route, or mount the webhook middleware before `express.json()`.
+- **Fastify:** add a JSON content-type parser that preserves the raw buffer.
+- **Next.js / Workers / Hono:** call `await request.text()` and verify before
+  `JSON.parse`.
+- **Flask:** use `request.get_data(as_text=False)`.
+- **FastAPI:** use `await request.body()`.
+- **Go:** read `r.Body` with `io.ReadAll` before decoding.
+
+## 2. Compare in constant time
+
+Compare the computed digest with the header using a timing-safe function:
+
+| Runtime | Function |
+| --- | --- |
+| Node.js | `crypto.timingSafeEqual` |
+| Python | `hmac.compare_digest` |
+| Go | `hmac.Equal` or `subtle.ConstantTimeCompare` |
+
+A normal `===` comparison can leak information about how many leading
+characters matched. With a 64-character hex digest that is a practical attack
+surface when an endpoint is publicly reachable.
+
+## 3. Enforce a five-minute timestamp window
+
+Read `X-Webhook-Timestamp` as ISO 8601 UTC and reject anything outside five
+minutes from your server's clock:
+
+```text
+abs(now - timestamp) <= 300 seconds
+```
+
+Use a trusted time source and keep the host clock synchronized. A timestamp
+check alone does not authenticate the request; it only limits how long a
+captured valid request can be replayed.
+
+<Callout type="warn" title="Enable timestamp enforcement">
+The JavaScript, Python, and Go SDKs expose a timestamp option, but the default is
+not to require the header. Set `requireTimestamp: true` in JavaScript,
+`require_timestamp=True` in Python, or `RequireTimestamp: true` in Go.
+</Callout>
+
+## 4. Prefer the signature over the fallback
+
+The documented fallback is `Authorization: <webhook_secret>` in plain text.
+
+- Verify `X-Webhook-Signature-256` when it is present.
+- Reject an invalid signature. Do not fall through to `Authorization` after a
+  failed signature comparison.
+- In production, disable the fallback if every delivery is signed:
+  `allowAuthorizationFallback: false` in JavaScript/Python, or
+  `RequireSignature: true` in Go.
+- Never accept an unsigned delivery just because the connection is HTTPS.
+
+## 5. Make processing idempotent
+
+A repeated delivery must not grant a second reward.
+
+- Use `vote.id` as the primary idempotency key for a vote reward.
+- Use `X-Webhook-Delivery` as a delivery-level key for other side effects.
+- Store the idempotency record and apply the reward in the same database
+  transaction.
+- If the reward calls an external service, use an outbox or a second durable
+  record so a crash cannot lose or duplicate the grant.
+- Never key idempotency on the request body alone without a stable vote or
+  delivery ID.
+
+## 6. Acknowledge quickly, process asynchronously
+
+The endpoint should spend its time verifying, not waiting on Discord.
+
+1. Capture the raw body.
+2. Verify the signature and timestamp.
+3. Validate the event type and required fields.
+4. Insert a durable job containing the payload and delivery metadata.
+5. Return `200` or another `2xx`.
+6. Process the job in a worker, with the idempotency record.
+
+<Callout type="warn" title="No published retry guarantee">
+The platform's retry and timeout behavior is not documented. A slow or failed
+listener does not prove the platform will retry. Return success only after the
+job is durably stored, and make every downstream action idempotent.
+</Callout>
+
+## 7. Keep secrets off the client
+
+- The webhook secret belongs in a server-side secret store.
+- A bot or server API key belongs in the bot process, not in a browser bundle,
+  mobile app, Discord client, or public repository.
+- The public directory endpoints are unauthenticated. Do not attach a secret key
+  to them.
+- Redact `Authorization`, `x-api-key`, `X-Webhook-Signature-256`, and
+  `DISCORDBOTS_WEBHOOK_SECRET` from logs and error reports.
+
+## 8. Rotate the secret
+
+<Steps>
+  <Step>
+    Generate a replacement webhook secret in the listing dashboard.
+  </Step>
+  <Step>
+    Deploy a receiver that can verify the new secret. During a short cutover,
+    configure it to accept both the old and new secret if the platform allows
+    only one active secret.
+  </Step>
+  <Step>
+    Update the dashboard secret and send a test delivery.
+  </Step>
+  <Step>
+    Confirm the new secret verifies, then remove the old secret from the
+    receiver and from your secret store.
+  </Step>
+  <Step>
+    Invalidate any sessions, jobs, or logs that contained the old secret.
+  </Step>
+</Steps>
+
+The dashboard documents secret generation. An automatic expiry or a
+multi-secret overlap control is not documented; assume one active secret unless
+your dashboard shows otherwise.
+
+## 9. Use HTTPS and restrict the endpoint
+
+- Accept webhook traffic only over HTTPS.
+- Do not put the webhook secret in the URL.
+- Apply a request body size limit. The Go verifier caps bodies at 1 MiB.
+- Allow only `POST`.
+- Do not expose the receiver on a path that also serves a browser UI with
+  credentials.
+- Return generic errors. Do not echo the expected signature, the secret, or
+  parser internals.
+
+## Reference implementations
+
+### TypeScript with Web Crypto
+
+This implementation works in the Next.js App Router and other runtimes that
+provide the Web Crypto API. It reads the raw body before parsing and uses a
+constant-time comparison.
+
+```ts title="verify-webhook.ts"
+const encoder = new TextEncoder();
+
+async function hmacSha256Hex(secret: string, body: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    'raw',
+    encoder.encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+  const digest = new Uint8Array(
+    await crypto.subtle.sign('HMAC', key, encoder.encode(body)),
+  );
+
+  return [...digest]
+    .map((byte) => byte.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+function constantTimeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) {
+    return false;
+  }
+
+  let mismatch = 0;
+  for (let index = 0; index < a.length; index += 1) {
+    mismatch |= a.charCodeAt(index) ^ b.charCodeAt(index);
+  }
+
+  return mismatch === 0;
+}
+
+export async function verifyDiscordBotsWebhook(
+  request: Request,
+  secret: string,
+): Promise<unknown> {
+  const rawBody = await request.text();
+  const signature = request.headers.get('x-webhook-signature-256') ?? '';
+  const timestamp = request.headers.get('x-webhook-timestamp') ?? '';
+
+  if (!signature || !timestamp) {
+    throw new Error('missing webhook headers');
+  }
+
+  const sentAt = Date.parse(timestamp);
+  if (!Number.isFinite(sentAt) || Math.abs(Date.now() - sentAt) > 300_000) {
+    throw new Error('webhook timestamp is outside the five-minute window');
+  }
+
+  const expected = await hmacSha256Hex(secret, rawBody);
+  if (!constantTimeEqual(expected, signature.trim().toLowerCase())) {
+    throw new Error('invalid webhook signature');
+  }
+
+  return JSON.parse(rawBody) as unknown;
+}
+```
+
+<Callout type="info" title="Constant-time comparison on short strings">
+The function above short-circuits on a length mismatch. That is acceptable here
+because the expected digest is always a fixed 64-character hex string. If you
+need to compare attacker-controlled strings of variable length, use a vetted
+constant-time primitive from your runtime.
+</Callout>
+
+### Python with `hmac.compare_digest`
+
+```python title="verify_webhook.py"
+import hashlib
+import hmac
+import json
+import time
+from datetime import datetime, timezone
+from typing import Any
+
+
+def verify_discordbots_webhook(
+    raw_body: bytes,
+    signature: str,
+    timestamp: str,
+    secret: str,
+) -> dict[str, Any]:
+    sent_at = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+    if sent_at.tzinfo is None:
+        sent_at = sent_at.replace(tzinfo=timezone.utc)
+
+    if abs(time.time() - sent_at.timestamp()) > 300:
+        raise ValueError("webhook timestamp is outside the five-minute window")
+
+    expected = hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
+    received = signature.strip().lower()
+    if not hmac.compare_digest(expected, received):
+        raise ValueError("invalid webhook signature")
+
+    return json.loads(raw_body)
+```
+
+### Go with the official verifier
+
+```go title="main.go"
+package main
+
+import (
+	"context"
+	"log"
+	"net/http"
+	"os"
+
+	"github.com/discordbots-in/golang-sdk/webhook"
+)
+
+func main() {
+	verifier := webhook.Verifier{
+		Secret:           os.Getenv("DISCORDBOTS_WEBHOOK_SECRET"),
+		RequireSignature: true,
+		RequireTimestamp: true,
+	}
+
+	mux := http.NewServeMux()
+	mux.Handle("/webhooks/discordbots", verifier.Handler(
+		func(_ context.Context, delivery webhook.Delivery) error {
+			event, err := delivery.ParseEvent()
+			if err != nil {
+				return err
+			}
+
+			log.Printf("verified delivery %s event %s", delivery.DeliveryID, event.Event)
+			return nil
+		},
+	))
+
+	log.Fatal(http.ListenAndServe(":3000", mux))
+}
+```
+
+The Go handler reads the raw body, caps it at 1 MiB, rejects non-`POST` methods,
+verifies the timestamp and signature, validates JSON, and returns `500` if your
+callback returns an error. Returning `nil` acknowledges the delivery.
+
+## Pre-production checklist
+
+- [ ] The route accepts `POST` and rejects other methods.
+- [ ] The raw body is captured before JSON parsing.
+- [ ] The HMAC uses the raw bytes, not a re-serialized object.
+- [ ] The comparison is timing-safe.
+- [ ] Timestamps outside five minutes are rejected.
+- [ ] Missing signatures are rejected in production.
+- [ ] Invalid signatures never fall back to `Authorization`.
+- [ ] `vote.id` or `X-Webhook-Delivery` is stored before granting value.
+- [ ] Reward and idempotency record commit in one transaction.
+- [ ] The receiver returns `2xx` before slow Discord work starts.
+- [ ] Body size is capped.
+- [ ] Secrets are server-side only and redacted from logs.
+- [ ] A dashboard test delivery succeeds.
+- [ ] A replayed delivery is accepted by the parser but does not duplicate the
+      reward.

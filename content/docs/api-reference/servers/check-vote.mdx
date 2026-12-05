@@ -1,0 +1,69 @@
+﻿---
+title: Check server vote
+description: Check whether a Discord user has an active vote for your server.
+---
+
+`GET /api/v1/servers/votes/:discordId` checks a user's current vote state for
+the authenticated server.
+
+## Endpoints
+
+```http
+GET https://api.discordbots.in/api/v1/servers/votes/:discordId
+GET https://api.discordbots.in/api/v1/servers/:idOrGuildId/votes/:discordId
+```
+
+Aliases:
+
+- `GET /api/v1/servers/check/:discordId`
+- `GET /api/servers/...` (unversioned alias)
+
+## Authentication
+
+- `Authorization: Bearer <srv_sec_...>`
+- or `x-api-key: <srv_sec_...>`
+
+## Path parameters
+
+| Parameter | Type | Notes |
+| --- | --- | --- |
+| `discordId` | string | Discord user snowflake, 17–20 digits. |
+
+## Response
+
+```json title="200 OK (active vote)"
+{
+  "success": true,
+  "data": {
+    "discordId": "123456789012345678",
+    "userId": "usr_voter1",
+    "username": "Jordan",
+    "hasVoted": true,
+    "voted": 1,
+    "canVote": false,
+    "lastVoteAt": "2026-11-15T09:30:00.000Z",
+    "voteWeight": 2,
+    "expiresAt": "2026-11-15T21:30:00.000Z",
+    "remainingMs": 39600000,
+    "userTotalVotes": 8
+  },
+  "message": "User has voted for this server and is currently on cooldown."
+}
+```
+
+The field meanings are the same as the [bot vote check](/docs/api-reference/bots/check-vote).
+
+## Errors
+
+| Status | When |
+| --- | --- |
+| `400 BAD_REQUEST` | Invalid Discord snowflake. |
+| `401 UNAUTHORIZED` | Missing or invalid server key. |
+| `403 FORBIDDEN` | The key belongs to a different listing. |
+| `429 TOO_MANY_REQUESTS` | Rate limit exceeded. |
+
+## Notes
+
+- Rate limit is 60 requests/minute per key.
+- The Go SDK exposes this method as `ServerClient.CheckVote`. The JavaScript and
+  Python SDKs do not expose a server client.

@@ -1,0 +1,456 @@
+---
+title: Go SDK
+description: Use the Go client for bot and server stats, votes, commands, heartbeats, and webhook verification.
+---
+
+Module: `github.com/discordbots-in/golang-sdk`  
+Runtime: Go 1.22 or newer  
+Dependencies: standard library only
+
+```bash
+go get github.com/discordbots-in/golang-sdk
+```
+
+<Callout type="info" title="Source scope">
+This page describes the repository's `main` branch as read on 2026-12-05. A
+tagged module release was not independently verified.
+</Callout>
+
+## Create a client
+
+```go title="main.go"
+package main
+
+import (
+	"log"
+	"os"
+
+	"github.com/discordbots-in/golang-sdk"
+)
+
+func main() {
+	botClient, err := discordbots.NewBotClient(discordbots.Config{
+		APIKey: os.Getenv("DISCORDBOTS_BOT_API_KEY"),
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	_ = botClient
+}
+```
+
+`NewServerClient` has the same signature. Both clients are safe for concurrent
+use. Reuse one client instead of creating a new one per request.
+
+### Config
+
+<TypeTable
+  type={{
+    APIKey: {
+      type: 'string',
+      description: 'Required listing API key.',
+    },
+    ResourceID: {
+      type: 'string',
+      description: 'Optional listing, client, or guild ID. Defaults to the listing bound to the key.',
+    },
+    UseAPIKeyHeader: {
+      type: 'boolean',
+      description: 'Sends X-API-Key instead of Authorization: Bearer.',
+    },
+    BaseURL: {
+      type: 'string',
+      description: 'Defaults to https://api.discordbots.in. Must be HTTPS with no credentials, query, or fragment.',
+    },
+    MonitorBaseURL: {
+      type: 'string',
+      description: 'Defaults to https://bot-monitor.discordbots.in. Same HTTPS restrictions.',
+    },
+    HTTPClient: {
+      type: '*http.Client',
+      description: 'Optional client. It is copied with redirects disabled so credentials are not leaked.',
+    },
+  }}
+/>
+
+The SDK rejects a non-HTTPS base URL and a base URL with credentials, a query
+string, or a fragment. The default HTTP timeout is 15 seconds.
+
+## Bot profile
+
+```go title="profile.go"
+package main
+
+import (
+	"context"
+	"log"
+	"os"
+
+	"github.com/discordbots-in/golang-sdk"
+)
+
+func main() {
+	client, err := discordbots.NewBotClient(discordbots.Config{
+		APIKey: os.Getenv("DISCORDBOTS_BOT_API_KEY"),
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	profile, err := client.Profile(context.Background())
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	log.Printf("%s: %d votes", profile.Bot.Name, profile.Votes.Total)
+	for _, command := range profile.Commands {
+		log.Printf("/%s: %s", command.Name, command.Description)
+	}
+}
+```
+
+## Sync commands
+
+```go title="commands.go"
+package main
+
+import (
+	"context"
+	"log"
+	"os"
+
+	"github.com/discordbots-in/golang-sdk"
+)
+
+func main() {
+	client, err := discordbots.NewBotClient(discordbots.Config{
+		APIKey: os.Getenv("DISCORDBOTS_BOT_API_KEY"),
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	result, err := client.SyncCommands(context.Background(), []discordbots.Command{
+		{
+			Name:        "play",
+			Description: "Plays a track or playlist",
+			Category:    "Music",
+			Usage:       "/play <query>",
+		},
+		{
+			Name:        "skip",
+			Description: "Skips the current track",
+			Category:    "Music",
+		},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	log.Printf("synced %d commands", result.Count)
+}
+```
+
+`Category` and `Usage` are omitted from JSON when empty. The operation is rate
+limited to 30 requests per minute.
+
+## Check a vote
+
+```go title="vote.go"
+package main
+
+import (
+	"context"
+	"log"
+	"os"
+
+	"github.com/discordbots-in/golang-sdk"
+)
+
+func main() {
+	client, err := discordbots.NewBotClient(discordbots.Config{
+		APIKey: os.Getenv("DISCORDBOTS_BOT_API_KEY"),
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	vote, err := client.CheckVote(context.Background(), "123456789012345678")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	if vote.HasVoted {
+		log.Printf("active vote; weight present: %t", vote.VoteWeight != nil)
+	}
+}
+```
+
+The SDK exposes the current vote fields plus legacy aliases:
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `HasVoted` | `bool` | Primary active-vote flag. |
+| `CanVote` | `*bool` | Pointer because the API may omit it. |
+| `ExpiresAt` | `*time.Time` | End of the active vote. |
+| `RemainingMS` | `*int64` | Remaining cooldown in milliseconds. |
+| `VoteWeight` | `*int` | Weight of the active vote. |
+| `UserTotalVotes` | `*int` | Total votes for the user on this listing. |
+| `LastVotedAt`, `NextVoteAt`, `IsWeekend`, `Multiplier` | legacy | Older field names retained in the model. |
+
+## Post bot stats
+
+```go title="stats.go"
+package main
+
+import (
+	"context"
+	"log"
+	"os"
+
+	"github.com/discordbots-in/golang-sdk"
+)
+
+func main() {
+	client, err := discordbots.NewBotClient(discordbots.Config{
+		APIKey: os.Getenv("DISCORDBOTS_BOT_API_KEY"),
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	shards := 2
+	result, err := client.UpdateStats(context.Background(), discordbots.BotStats{
+		ServerCount: 1520,
+		ShardCount:  &shards,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	log.Printf("posted %d servers", result.ServerCount)
+}
+```
+
+`ShardCount` is a pointer. Pass `nil` to omit it or a pointer to `0` to send an
+explicit zero.
+
+## Auto-post stats
+
+`NewAutoPoster` keeps the last successfully posted stats in memory and only
+calls `UpdateStats` when `ServerCount` or `ShardCount` changes. It honors
+`Retry-After` on `429`.
+
+```go title="auto-post.go"
+package main
+
+import (
+	"context"
+	"log"
+	"os"
+	"time"
+
+	"github.com/discordbots-in/golang-sdk"
+)
+
+func main() {
+	client, err := discordbots.NewBotClient(discordbots.Config{
+		APIKey: os.Getenv("DISCORDBOTS_BOT_API_KEY"),
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	poster := client.NewAutoPoster(discordbots.AutoPostConfig{
+		Interval: 5 * time.Minute,
+		Collect: func() discordbots.BotStats {
+			return discordbots.BotStats{ServerCount: 1520}
+		},
+		OnSuccess: func(result discordbots.BotStatsResult) {
+			log.Printf("posted %d servers", result.ServerCount)
+		},
+		OnError: func(err error) {
+			log.Printf("auto-post failed: %v", err)
+		},
+	})
+
+	poster.Run(context.Background())
+}
+```
+
+The default interval is 5 minutes. The poster only posts on change; call
+`PostIfChanged` directly for event-driven updates.
+
+## Heartbeat
+
+```go title="heartbeat.go"
+package main
+
+import (
+	"context"
+	"log"
+	"os"
+	"time"
+
+	"github.com/discordbots-in/golang-sdk"
+)
+
+func main() {
+	client, err := discordbots.NewBotClient(discordbots.Config{
+		APIKey: os.Getenv("DISCORDBOTS_BOT_API_KEY"),
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	beater := client.NewHeartbeater(discordbots.HeartbeatConfig{
+		Interval: time.Minute,
+		OnHeartbeat: func(result discordbots.HeartbeatResult) {
+			log.Printf("heartbeat: %s", result.Status)
+		},
+		OnError: func(err error) {
+			log.Printf("heartbeat failed: %v", err)
+		},
+	})
+
+	beater.Run(context.Background())
+}
+```
+
+The default interval is 1 minute and the minimum is 20 seconds. Set
+`SkipInitial: true` to wait one interval before the first beat.
+
+## Server client
+
+```go title="server.go"
+package main
+
+import (
+	"context"
+	"log"
+	"os"
+
+	"github.com/discordbots-in/golang-sdk"
+)
+
+func main() {
+	client, err := discordbots.NewServerClient(discordbots.Config{
+		APIKey: os.Getenv("DISCORDBOTS_SERVER_API_KEY"),
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	profile, err := client.Profile(context.Background())
+	if err != nil {
+		log.Fatal(err)
+	}
+	log.Printf("%s has %d members", profile.Server.Name, profile.Server.MemberCount)
+
+	online := 1200
+	if _, err := client.UpdateStats(context.Background(), discordbots.ServerStats{
+		MemberCount: 4250,
+		OnlineCount: &online,
+	}); err != nil {
+		log.Fatal(err)
+	}
+
+	vote, err := client.CheckVote(context.Background(), "123456789012345678")
+	if err != nil {
+		log.Fatal(err)
+	}
+	log.Printf("has voted: %t", vote.HasVoted)
+
+	_, _ = profile, vote
+}
+```
+
+`NewServerClient` exposes `Profile`, `UpdateStats`, and `CheckVote`. It does not
+have command sync or heartbeat.
+
+## Webhooks
+
+```go title="webhook.go"
+package main
+
+import (
+	"context"
+	"log"
+	"net/http"
+	"os"
+
+	"github.com/discordbots-in/golang-sdk/webhook"
+)
+
+func main() {
+	verifier := webhook.Verifier{
+		Secret:           os.Getenv("DISCORDBOTS_WEBHOOK_SECRET"),
+		RequireSignature: true,
+		RequireTimestamp: true,
+	}
+
+	mux := http.NewServeMux()
+	mux.Handle("/webhooks/discordbots", verifier.Handler(
+		func(ctx context.Context, delivery webhook.Delivery) error {
+			event, err := delivery.ParseEvent()
+			if err != nil {
+				return err
+			}
+
+			if event.Event == "VOTE" && event.Vote != nil && event.User != nil {
+				log.Printf("vote %s from %s", event.Vote.ID, event.User.DiscordID)
+			}
+			return nil
+		},
+	))
+
+	log.Fatal(http.ListenAndServe(":3000", mux))
+}
+```
+
+The verifier reads at most 1 MiB. It returns `405` for non-`POST`, `413` for an
+oversized body, `400` for an invalid timestamp or JSON, `401` for failed
+authentication, and `500` if the callback returns an error.
+
+## Errors
+
+```go title="errors.go"
+package main
+
+import (
+	"errors"
+	"log"
+
+	"github.com/discordbots-in/golang-sdk"
+)
+
+func logAPIError(err error) {
+	var apiErr *discordbots.APIError
+	if errors.As(err, &apiErr) {
+		log.Printf("status=%d code=%s message=%s", apiErr.StatusCode, apiErr.Code, apiErr.Message)
+		if apiErr.IsRateLimited() {
+			if wait, ok := apiErr.RetryAfterDuration(); ok {
+				log.Printf("retry after %s", wait)
+			}
+		}
+	}
+}
+```
+
+`APIError` parses both the current string `error` field and the older nested
+`error.code` form. It exposes `RetryAfter`, `RateLimit`, `RateLimitRemaining`,
+and `RateLimitReset` headers.
+
+## Defaults
+
+| Behavior | Value |
+| --- | --- |
+| Default API base | `https://api.discordbots.in` |
+| Default monitor base | `https://bot-monitor.discordbots.in` |
+| HTTP timeout | 15 seconds |
+| Redirects | Disabled |
+| Heartbeat default | 1 minute |
+| Heartbeat minimum | 20 seconds |
+| Auto-post default | 5 minutes |
+| Auth header | `Authorization: Bearer` unless `UseAPIKeyHeader` is true |

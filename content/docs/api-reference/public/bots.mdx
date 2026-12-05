@@ -1,0 +1,146 @@
+﻿---
+title: List public bots
+description: Browse the public bot directory without an API key.
+---
+
+`GET https://api.discordbots.in/bots` returns the public bot directory. No
+authentication is required.
+
+## Request
+
+```http
+GET /bots?page=1&limit=20&sort=votes&category=music HTTP/1.1
+Host: api.discordbots.in
+Accept: application/json
+```
+
+### Query parameters
+
+| Parameter | Type | Notes |
+| --- | --- | --- |
+| `page` | integer | Page number. Default observed as `1`. |
+| `limit` | integer | Page size. Default observed as `20`. Values above 100 were clamped in live probes. |
+| `category` | string | Category slug, for example `music`. |
+| `sort` | string | Observed values: `votes`, `newest`, `servers`, `name`, `trending`. |
+
+<Callout type="warn" title="Unconfirmed query parameters">
+The JavaScript SDK type includes `search`, `certified`, and `featured`. In live
+probes those parameters did not change the response. This page documents only
+the parameters that were observed to affect results.
+</Callout>
+
+## Response
+
+```json title="200 OK"
+{
+  "success": true,
+  "data": [
+    {
+      "id": "f348ca93-0a14-4f56-8984-05f360e7a9f6",
+      "clientId": "1437107723568742562",
+      "name": "DiscoMusic",
+      "avatar": "bots/1437107723568742562.jpg",
+      "banner": "bot-banners/1437107723568742562.png",
+      "shortDesc": "Free 24/7 Discord music bot with Spotify, Apple Music & more.",
+      "vanity": "discomusic",
+      "prefix": "/",
+      "serverCount": 61,
+      "votesCount": 41,
+      "weeklyVotes": 0,
+      "isFeatured": true,
+      "isCertified": true,
+      "createdAt": "2025-11-09T07:57:57.876Z",
+      "avatarUrl": "https://cdn.discordbots.in/bots/1437107723568742562.jpg",
+      "bannerUrl": "https://cdn.discordbots.in/bot-banners/1437107723568742562.png",
+      "categories": [
+        { "name": "Music", "slug": "music", "icon": "music" }
+      ]
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "limit": 1,
+    "total": 35,
+    "totalPages": 35,
+    "hasNextPage": true,
+    "hasPrevPage": false
+  }
+}
+```
+
+The `data` item shape above is from a live response on 2026-12-05.
+
+## Get a public bot
+
+`GET https://api.discordbots.in/bots/:idOrClientId` returns one bot. The path
+segment can be the internal UUID or the Discord client ID.
+
+```http
+GET /bots/1437107723568742562 HTTP/1.1
+Host: api.discordbots.in
+Accept: application/json
+```
+
+```json title="200 OK"
+{
+  "success": true,
+  "data": {
+    "id": "f348ca93-0a14-4f56-8984-05f360e7a9f6",
+    "clientId": "1437107723568742562",
+    "name": "DiscoMusic",
+    "avatar": "bots/1437107723568742562.jpg",
+    "banner": "bot-banners/1437107723568742562.png",
+    "prefix": "/",
+    "shortDesc": "Free 24/7 Discord music bot with Spotify, Apple Music & more.",
+    "longDesc": "...",
+    "inviteUrl": "https://discord.com/oauth2/authorize?client_id=1437107723568742562...",
+    "supportUrl": "https://discord.gg/CyadytxQmG",
+    "websiteUrl": "https://discomusic.in",
+    "githubUrl": null,
+    "donateUrl": null,
+    "vanity": "discomusic",
+    "serverCount": 61,
+    "shardCount": 0,
+    "votesCount": 41,
+    "weeklyVotes": 0,
+    "monthlyVotes": 2,
+    "status": "APPROVED",
+    "isApproved": true,
+    "isPublic": true,
+    "isFeatured": true,
+    "isCertified": true,
+    "createdAt": "2025-11-09T07:57:57.876Z",
+    "updatedAt": "2026-12-04T18:09:56.026Z",
+    "owner": {
+      "id": "2109743c-e1da-4a38-8ff9-5e3b87e92c73",
+      "name": "RudraOp",
+      "avatar": "https://cdn.discordapp.com/avatars/...",
+      "discordId": "819180022439772190"
+    },
+    "avatarUrl": "https://cdn.discordbots.in/bots/1437107723568742562.jpg",
+    "bannerUrl": "https://cdn.discordbots.in/bot-banners/1437107723568742562.png",
+    "categories": [
+      { "name": "Music", "slug": "music", "icon": "music" }
+    ],
+    "reviews": { "count": 0, "averageStars": 0 }
+  }
+}
+```
+
+## Errors
+
+Unknown bot:
+
+```json title="404 Not Found"
+{
+  "success": false,
+  "error": "NOT_FOUND",
+  "message": "Bot not found"
+}
+```
+
+## Notes
+
+- Public responses are cached (`public, max-age=30, s-maxage=300, stale-while-revalidate=120` observed).
+- The live public directory is on `api.discordbots.in`, not `discordbots.in/api`.
+- No public rate limit was documented and no rate-limit headers were observed on successful public requests.

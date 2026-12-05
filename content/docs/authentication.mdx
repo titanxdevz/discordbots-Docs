@@ -1,0 +1,187 @@
+---
+title: Authentication
+description: Generate API keys, choose the correct header, scope bot and server credentials, and rotate secrets safely.
+---
+
+Every authenticated request needs an API key generated from the listing
+dashboard. Public directory requests do not.
+
+## Generate a key
+
+<Steps>
+  <Step>
+    Sign in and open `/account`.
+  </Step>
+  <Step>
+    Select the bot or server listing.
+  </Step>
+  <Step>
+    Open the **API Keys & Webhooks** tab
+    (`/account/listings/<id>?tab=developer`).
+  </Step>
+  <Step>
+    Select **Generate API Key**.
+  </Step>
+  <Step>
+    Copy the key once into your secret manager. Do not paste it into source
+    control, chat, or a browser console.
+  </Step>
+</Steps>
+
+## Send the key
+
+<Tabs items={['Bearer', 'x-api-key']}>
+  <Tab value="Bearer">
+    ```http
+    GET /api/v1/bots HTTP/1.1
+    Host: api.discordbots.in
+    Authorization: Bearer bot_sec_your_key_here
+    Accept: application/json
+    ```
+  </Tab>
+  <Tab value="x-api-key">
+    ```http
+    GET /api/v1/bots HTTP/1.1
+    Host: api.discordbots.in
+    x-api-key: bot_sec_your_key_here
+    Accept: application/json
+    ```
+  </Tab>
+</Tabs>
+
+For JSON requests, add `Content-Type: application/json`.
+
+<Callout type="info" title="Both headers are supported">
+The live API's missing-key error explicitly accepts
+`Authorization: Bearer <bot_api_key>` and `x-api-key: <bot_api_key>`. The
+official SDKs default to Bearer and expose an option to send `x-api-key`.
+</Callout>
+
+## Key scopes
+
+| Key prefix | Scope | Use with |
+| --- | --- | --- |
+| `bot_sec_` | Bot routes | `/api/v1/bots/*` |
+| `srv_sec_` | Server routes | `/api/v1/servers/*` |
+
+A key is bound to one listing. A bot key cannot modify another bot, and a
+server key cannot modify a bot. The docs describe the mismatch as
+`403 FORBIDDEN`.
+
+<Callout type="warn" title="Prefix evidence">
+The `bot_sec_` / `srv_sec_` prefix rule is stated in the published Markdown
+reference. The rendered documentation describes separate bot and server keys but
+does not spell out the prefixes. Treat the prefix as a useful signal, not as a
+replacement for handling `401` and `403`.
+</Callout>
+
+## Public routes are unauthenticated
+
+These routes need no key:
+
+- `GET https://api.discordbots.in/bots`
+- `GET https://api.discordbots.in/bots/:idOrClientId`
+- `GET https://api.discordbots.in/servers`
+- `GET https://api.discordbots.in/servers/:idOrGuildId`
+- `GET https://api.discordbots.in/categories`
+
+Do not send a secret key to the public routes. They do not need it, and the
+responses are cached publicly.
+
+## Environment variables
+
+| Variable | Used by | Meaning |
+| --- | --- | --- |
+| `DISCORDBOTS_API_KEY` | JavaScript, Python | Bot API key |
+| `DISCORDBOTS_BOT_API_KEY` | Go | Bot API key |
+| `DISCORDBOTS_WEBHOOK_SECRET` | All webhook examples | Webhook signing secret |
+
+Pick one naming scheme across your deployment. The names above are the ones used
+by the published SDK documentation; they are conventions, not API parameters.
+
+## Error responses
+
+Missing key:
+
+```json
+{
+  "success": false,
+  "error": "UNAUTHORIZED",
+  "message": "Missing API key. Provide 'Authorization: Bearer <bot_api_key>' or 'x-api-key: <bot_api_key>' header."
+}
+```
+
+Invalid key:
+
+```json
+{
+  "success": false,
+  "error": "UNAUTHORIZED",
+  "message": "Invalid API key. Please check your bot API key or generate a new one in the dashboard."
+}
+```
+
+Wrong scope or listing:
+
+```json
+{
+  "success": false,
+  "error": "FORBIDDEN",
+  "message": "The API key does not have permission to access this listing."
+}
+```
+
+The `FORBIDDEN` body above is the documented shape; it was not reproduced
+without a real key. See [errors and rate limits](/docs/errors) for the complete
+status table.
+
+## Security rules
+
+- **Server-side only.** A bot or server key authorizes writes. Never put it in a
+  web page, Discord client, mobile app, or public build artifact.
+- **HTTPS only.** Send keys to `https://api.discordbots.in` or
+  `https://bot-monitor.discordbots.in`. Never downgrade to HTTP.
+- **One key per environment.** Use separate keys for development and
+  production so a leaked development key cannot write production stats.
+- **Least privilege.** Use a bot key for bot routes and a server key for server
+  routes. Do not share one key across listings.
+- **Do not log credentials.** Redact `Authorization`, `x-api-key`, and webhook
+  secrets from request logs and error reports.
+- **Rotate on a schedule.** Generate a replacement key in the dashboard, deploy
+  it, verify traffic, then retire the old key. The docs do not publish an
+  automatic expiry.
+
+### Rotation procedure
+
+<Steps>
+  <Step>
+    Generate a new key in the listing's **API Keys & Webhooks** tab.
+  </Step>
+  <Step>
+    Add it to your secret store as the active value. Keep the old key available
+    for rollback.
+  </Step>
+  <Step>
+    Deploy and confirm stats, vote checks, and heartbeat requests succeed.
+  </Step>
+  <Step>
+    Remove the old key from the secret store and, if the dashboard exposes a
+    revoke action for it, revoke it there.
+  </Step>
+</Steps>
+
+<Callout type="warn" title="Rotation UI is only partially documented">
+The published flow documents key generation. An explicit revoke or expiry
+control is not documented. Treat keys as long-lived and rotate proactively.
+</Callout>
+
+## CORS
+
+Live developer API responses set `Access-Control-Allow-Origin:
+https://discordbots.in`. That origin is the DiscordBots.in site, not your
+application. Browser calls from your own origin are not a supported way to use a
+secret key.
+
+The monitor sets `Access-Control-Allow-Origin: *`, but that does not make it safe
+to expose a bot key in client-side code. Use a backend proxy if a browser must
+trigger a heartbeat or stats update.

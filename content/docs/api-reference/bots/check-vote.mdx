@@ -1,0 +1,103 @@
+﻿---
+title: Check bot vote
+description: Check whether a Discord user has an active vote for your bot.
+---
+
+`GET /api/v1/bots/votes/:discordId` checks a user's current vote state for the
+authenticated bot.
+
+## Endpoints
+
+```http
+GET https://api.discordbots.in/api/v1/bots/votes/:discordId
+GET https://api.discordbots.in/api/v1/bots/:idOrClientId/votes/:discordId
+```
+
+Aliases:
+
+- `GET /api/v1/bots/check/:discordId`
+- `GET /api/bots/...` (unversioned alias)
+
+## Authentication
+
+- `Authorization: Bearer <bot_api_key>`
+- or `x-api-key: <bot_api_key>`
+
+## Path parameters
+
+| Parameter | Type | Notes |
+| --- | --- | --- |
+| `discordId` | string | Discord user snowflake, 17–20 digits. |
+
+## Response
+
+```json title="200 OK (active vote)"
+{
+  "success": true,
+  "data": {
+    "discordId": "123456789012345678",
+    "userId": "usr_voter1",
+    "username": "Alex",
+    "hasVoted": true,
+    "voted": 1,
+    "canVote": false,
+    "lastVoteAt": "2026-11-15T09:30:00.000Z",
+    "voteWeight": 2,
+    "expiresAt": "2026-11-15T21:30:00.000Z",
+    "remainingMs": 39600000,
+    "userTotalVotes": 14
+  },
+  "message": "User has voted and is currently on cooldown."
+}
+```
+
+```json title="200 OK (can vote)"
+{
+  "success": true,
+  "data": {
+    "discordId": "123456789012345678",
+    "userId": "usr_voter1",
+    "username": "Alex",
+    "hasVoted": false,
+    "voted": 0,
+    "canVote": true,
+    "lastVoteAt": "2026-11-14T10:00:00.000Z",
+    "expiresAt": null,
+    "remainingMs": 0,
+    "userTotalVotes": 13
+  },
+  "message": "User is eligible to vote."
+}
+```
+
+## Fields
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `discordId` | string | Discord snowflake. |
+| `userId` | string | Internal user ID. |
+| `username` | string | Display name. |
+| `hasVoted` | boolean | A vote is currently active. |
+| `voted` | `0 \| 1` | Numeric active-vote flag. |
+| `canVote` | boolean | The user can vote now. |
+| `lastVoteAt` | string \| null | Last vote timestamp. |
+| `voteWeight` | number | Weight applied to the active vote. May be absent when no active vote exists. |
+| `expiresAt` | string \| null | Cooldown end. |
+| `remainingMs` | number | Remaining cooldown in milliseconds. |
+| `userTotalVotes` | number | Total votes from this user for the listing. |
+
+## Errors
+
+| Status | When |
+| --- | --- |
+| `400 BAD_REQUEST` | Invalid Discord snowflake. |
+| `401 UNAUTHORIZED` | Missing or invalid bot key. |
+| `403 FORBIDDEN` | The key belongs to a different listing. |
+| `429 TOO_MANY_REQUESTS` | Rate limit exceeded. |
+
+## Notes
+
+- Rate limit is 60 requests/minute per key.
+- The older Markdown reference uses `lastVotedAt`, `nextVoteAt`, `isWeekend`,
+  and `multiplier`. The Go SDK model carries both sets. Treat the fields above
+  as the current shape and handle older aliases defensively.
